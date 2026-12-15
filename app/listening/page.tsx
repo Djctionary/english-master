@@ -35,6 +35,7 @@ export default function Listening() {
           <Link className="ui-button is-active" href="/listening">
             Listening
           </Link>
+          <Link href="/speaking" className="ui-button">Speaking</Link>
           <div className="page-header-divider" />
           <ThemeToggle />
         </nav>

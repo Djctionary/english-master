@@ -307,6 +307,7 @@ export default function LearnWorkspace() {
               Review
             </Link>
             <Link href="/listening" className="ui-button">Listening</Link>
+            <Link href="/speaking" className="ui-button">Speaking</Link>
             <div className="page-header-divider" />
             <ThemeToggle />
           </nav>

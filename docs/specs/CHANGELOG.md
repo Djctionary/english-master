@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6-alpha — Speaking interviews (15/12/2026)
+
+- Practice four questions from any of ten themes or choose a random theme. Each answer starts after playback and stops at 45 seconds.
+- Review transcripts, up to three corrections, an improved answer, duration, word count and speaking rate. Retry questions, resume drills and revisit past attempts.
+- Cache generated questions by text and voice. Store private attempts without microphone audio.
+- Added Speaking to Learn, Review and Listening. Local development supports optional transcript-only practice.
+
 ## v1.5-alpha — Listening practice (15/12/2026)
 
 - Sentence analysis now defaults to GPT-6 Luna with reasoning disabled for lower latency.
