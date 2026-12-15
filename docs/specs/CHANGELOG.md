@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.1-alpha — Practice UI polish (15/12/2026)
+
+- Added a shared `PageNav` component for Learn, Review, Listening and Speaking, replacing four copied nav blocks.
+- Added shared practice styles in `globals.css`: alert and notice boxes, empty states, list rows, status badges, a labelled progress bar and a responsive word diff grid.
+- Listening: the word diff stacks into one column below 600px, dictation uses a multi-line field (Enter submits, Shift+Enter adds a line), and Finish asks for confirmation before deleting the clip.
+- Speaking: the recording timer and bar turn red in the last 10 seconds, history uses status badges, and the last question button no longer depends on a hardcoded index.
+- Known gaps: Prev and Next in Listening can discard a half-typed dictation, and completed Listening sessions have no action.
+
 ## v1.6-alpha — Speaking interviews (15/12/2026)
 
 - Practice four questions from any of ten themes or choose a random theme. Each answer starts after playback and stops at 45 seconds.
