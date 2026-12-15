@@ -231,6 +231,7 @@ export default function ReviewPage() {
             <Link href="/review" className="ui-button is-active">
               Review
             </Link>
+            <Link href="/listening" className="ui-button">Listening</Link>
             <div className="page-header-divider" />
             <ThemeToggle />
           </nav>

@@ -141,7 +141,8 @@ describe("analyzeSentence (lib/openai.ts)", () => {
 
     expect(mockCreate).toHaveBeenCalledOnce();
     const callArgs = mockCreate.mock.calls[0][0];
-    expect(callArgs.model).toBe("gpt-4.1-mini");
+    expect(callArgs.model).toBe("gpt-6-luna");
+    expect(callArgs.reasoning_effort).toBe("none");
     expect(callArgs.response_format.type).toBe("json_schema");
     expect(callArgs.response_format.json_schema.name).toBe("analysis_result");
     expect(callArgs.messages).toHaveLength(2);

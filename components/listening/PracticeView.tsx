@@ -1,0 +1,151 @@
+import { useState, useCallback } from "react";
+import type { Practice, Segment } from "@/lib/listening";
+import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
+import { api, card, row } from "./shared";
+import DictationStep from "./DictationStep";
+import RepeatStep from "./RepeatStep";
+export type StepProps = {
+  piece: Segment;
+  player: Player;
+  fix: (piece: Segment) => void;
+  next: () => void;
+  count: () => void;
+};
+export default function PracticeView({
+  initial,
+  close,
+}: {
+  initial: Practice;
+  close: () => void;
+}) {
+  const { session } = initial;
+  const [pieces, setPieces] = useState(initial.segments),
+    [index, setIndex] = useState(session.currentIndex);
+  const [stage, setStage] = useState<"dictation" | "repeat" | "summary">(
+    "dictation",
+  );
+  const [counts, setCounts] = useState(initial.attemptCounts),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [start] = useState(Date.now),
+    [seconds, setSeconds] = useState(0);
+  const piece = pieces[index],
+    player = useSegmentPlayer(session.id, piece);
+  const count = useCallback(() => {
+    if (stage !== "summary")
+      setCounts((c) => ({ ...c, [stage]: c[stage] + 1 }));
+  }, [stage]);
+  function fix(updated: Segment) {
+    setPieces((list) => list.map((p) => (p.id === updated.id ? updated : p)));
+  }
+  async function move(to: number | null) {
+    player.stop();
+    setError("");
+    if (to === pieces.length) {
+      setSeconds(Math.round((Date.now() - start) / 1000));
+      setStage("summary");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api(
+        "sessions/" + session.id,
+        "PATCH",
+        to === null ? { status: "completed" } : { currentIndex: to },
+      );
+      if (to === null) return close();
+      setIndex(to);
+      setStage("dictation");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card" style={card}>
+      <div style={{ ...row, justifyContent: "space-between" }}>
+        <strong>{session.title}</strong>
+        <button className="ui-button" onClick={close} disabled={busy}>
+          All sessions
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {stage === "summary" ? (
+        <>
+          <h2>Session summary</h2>
+          <p>
+            {pieces.length} sentences · {counts.dictation} dictation attempts ·{" "}
+            {counts.repeat} repeat attempts
+          </p>
+          <p>
+            Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
+          </p>
+          <p>
+            Finishing deletes your audio clip and keeps your attempts in
+            history.
+          </p>
+          <div style={row}>
+            <button
+              className="btn-secondary"
+              disabled={busy}
+              onClick={() => setStage("dictation")}
+            >
+              Back
+            </button>
+            <button
+              className="btn-primary"
+              disabled={busy}
+              onClick={() => move(null)}
+            >
+              Finish
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div style={{ ...row, justifyContent: "space-between" }}>
+            <span>
+              Sentence {index + 1} / {pieces.length}
+            </span>
+            <div style={row}>
+              <button
+                className="ui-button"
+                disabled={busy || !index}
+                onClick={() => move(index - 1)}
+              >
+                Prev
+              </button>
+              <button
+                className="ui-button"
+                disabled={busy}
+                onClick={() => move(index + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+          <progress
+            style={{ width: "100%", accentColor: "var(--color-primary)" }}
+            max={pieces.length}
+            value={index + 1}
+          />
+          {player.error && <p role="alert">{player.error}</p>}
+          {stage === "dictation" ? (
+            <DictationStep
+              key={piece.id}
+              {...{ piece, player, fix, count }}
+              next={() => setStage("repeat")}
+            />
+          ) : (
+            <RepeatStep
+              key={piece.id}
+              {...{ piece, player, fix, count }}
+              next={() => move(index + 1)}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}

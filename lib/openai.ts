@@ -26,7 +26,7 @@ function getOpenAIClient(): OpenAI {
   return openaiClient;
 }
 
-const ANALYSIS_MODEL = process.env.ANALYSIS_MODEL ?? "gpt-4.1-mini";
+const ANALYSIS_MODEL = process.env.ANALYSIS_MODEL ?? "gpt-6-luna";
 
 const ANALYSIS_SYSTEM_PROMPT = `Analyze an English sentence for a CET-6 learner. All output in English. Follow the JSON schema exactly.
 
@@ -120,6 +120,7 @@ export async function analyzeSentence(
   try {
     response = await getOpenAIClient().chat.completions.create({
       model: ANALYSIS_MODEL,
+      ...(ANALYSIS_MODEL === "gpt-6-luna" ? { reasoning_effort: "none" as const } : {}),
       messages: [
         { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
         { role: "user", content: sentence },

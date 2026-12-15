@@ -1,17 +1,20 @@
 # CLAUDE.md — English Master
 
-English learning app: GPT-4o sentence analysis + TTS audio + SM-2 spaced repetition review.
+English learning app: GPT-6 Luna sentence analysis + ElevenLabs TTS and listening practice + SM-2 spaced repetition review.
 
-**Current version: v1.4.4-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
+**Current version: v1.5-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
 
 ## Tech Stack
 
-Next.js 15 (App Router) · React 19 · TypeScript 5 (strict) · SQLite / PostgreSQL · OpenAI GPT-4o · Vitest · ESLint 9
+Next.js 15 (App Router) · React 19 · TypeScript 5 (strict) · SQLite / PostgreSQL · OpenAI GPT-6 Luna · Vitest · ESLint 9
 
 ## Structure
 
 ```
 app/api/         — analyze, sentences, review, audio, auth, progress, tags endpoints
+app/listening/   — dictation and repeat with components/listening/
+app/api/listening/ — private sessions, clip playback, corrections and attempts
+lib/listening-store.ts — independent SQLite/Postgres listening tables, with elevenlabs-stt.ts, segment.ts and word-diff.ts
 app/learn/       — learning page
 app/review/      — review page
 app/progress/    — learning-progress chart page
@@ -43,7 +46,9 @@ npm run test     # Vitest
 
 ## Env Vars
 
-`OPENAI_API_KEY` (required) · `ELEVENLABS_API_KEY` (required, TTS) · `JWT_SECRET` (recommended for prod) · `DATABASE_URL` (pg, optional) · `DATASTORE_PROVIDER` (optional)
+`OPENAI_API_KEY` (required) · `ELEVENLABS_API_KEY` (required for TTS and listening) · `ELEVENLABS_STT_MODEL` (default `scribe_v2`) · `ANALYSIS_MODEL` (default `gpt-6-luna`) · `OPENAI_BASE_URL` (optional) · `JWT_SECRET` (recommended for prod) · `DATABASE_URL` (pg, optional) · `DATASTORE_PROVIDER` (optional)
+
+For local Listening development without an ElevenLabs key, set `LOCAL_STT_PYTHON` in `.env.local` to a Python executable with faster-whisper, CUDA and a cached large-v3 model. Set `LOCAL_STT_LIBRARIES` if CUDA needs a custom library path. The development fallback pipes audio to `scripts/local-stt.py` in memory. Production always uses ElevenLabs.
 
 ## Iteration Workflow
 

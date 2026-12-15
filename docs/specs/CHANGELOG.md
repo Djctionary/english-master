@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5-alpha — Listening practice (15/12/2026)
+
+- Sentence analysis now defaults to GPT-6 Luna with reasoning disabled for lower latency.
+- Upload a private clip and practice Scribe-transcribed sentences with dictation and listen-once repetition.
+- Compare words, correct references, and replay original and recorded audio without visible scores.
+- Resume from session history. Finishing clears the stored clip and retains text attempts. Repeat audio stays out of the database.
+- Added Listening links to Learn and Review. The module uses independent SQLite and Postgres tables.
+
 ## v1.4.4-alpha — Reviewed-Per-Day Chart (23/06/2026)
 
 Refined the Review page's learning-activity chart and stat labels.
