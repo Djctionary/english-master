@@ -35,7 +35,7 @@ export default function QuestionPlayer({
         onError={() => setFailed(true)}
       />
       {failed ? (
-        <p role="alert">
+        <p role="alert" className="pg-alert">
           Question audio is unavailable. Check the voice configuration and
           resume this drill.
         </p>
@@ -50,7 +50,7 @@ export default function QuestionPlayer({
           Play question
         </button>
       ) : (
-        <p role="status">Listen · Recording starts automatically</p>
+        <p role="status" className="pg-muted">Listen · Recording starts automatically</p>
       )}
     </>
   );

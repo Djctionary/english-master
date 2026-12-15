@@ -85,7 +85,7 @@ export default function CountdownRecorder({
             <p>{failure.transcript}</p>
           </div>
         )}
-        <p role="alert">{failure?.message || recorder.error}</p>
+        <p role="alert" className="pg-alert">{failure?.message || recorder.error}</p>
         <button className="btn-secondary" onClick={again}>
           Again
         </button>
@@ -97,6 +97,7 @@ export default function CountdownRecorder({
         <div style={{ ...row, justifyContent: "space-between" }}>
           <strong
             style={{
+              color: seconds <= 10 ? "var(--color-error)" : undefined,
               fontSize: "var(--text-heading)",
               fontVariantNumeric: "tabular-nums",
             }}
@@ -107,16 +108,21 @@ export default function CountdownRecorder({
             Stop
           </button>
         </div>
-        <progress
+        <div
+          className="pg-progress"
+          data-low={seconds <= 10}
+          role="progressbar"
           aria-label="Seconds remaining"
-          value={seconds}
-          max={45}
-          style={{ width: "100%", accentColor: "var(--color-primary)" }}
-        />
+          aria-valuemin={0}
+          aria-valuemax={45}
+          aria-valuenow={seconds}
+        >
+          <span style={{ width: (seconds / 45) * 100 + "%" }} />
+        </div>
       </>
     );
   return (
-    <p role="status">
+    <p role="status" className="pg-muted">
       {blob ? "Transcribing and reviewing…" : "Starting microphone…"}
     </p>
   );

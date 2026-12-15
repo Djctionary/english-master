@@ -68,8 +68,8 @@ export default function ThemePicker({ open }: { open: (d: Detail) => void }) {
           </button>
         ))}
       </div>
-      {busy && <p role="status">Starting drill…</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status" className="pg-muted">Starting drill…</p>}
+      {error && <p role="alert" className="pg-alert">{error}</p>}
     </section>
   );
 }

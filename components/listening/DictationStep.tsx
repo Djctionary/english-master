@@ -28,7 +28,7 @@ export default function DictationStep({
         >
           {player.playing ? "Playing…" : plays ? "Replay" : "Play"}
         </button>
-        Replays · {Math.max(0, plays - 1)}
+        <span className="pg-muted">Replays · {Math.max(0, plays - 1)}</span>
       </div>
       {ops ? (
         <>
@@ -76,19 +76,27 @@ export default function DictationStep({
             }
           }}
         >
-          <input
+          <textarea
             className="input-base"
+            rows={3}
+            style={{ resize: "vertical" }}
             aria-label="Dictation"
             placeholder="Type what you hear…"
             maxLength={4000}
             disabled={busy}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
           />
           <button className="btn-primary" disabled={busy}>
             Check dictation
           </button>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert" className="pg-alert">{error}</p>}
         </form>
       )}
     </>

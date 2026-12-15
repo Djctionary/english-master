@@ -4,6 +4,7 @@ import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
 import { api, card, row } from "./shared";
 import DictationStep from "./DictationStep";
 import RepeatStep from "./RepeatStep";
+import ConfirmDialog from "@/components/ConfirmDialog";
 export type StepProps = {
   piece: Segment;
   player: Player;
@@ -26,6 +27,7 @@ export default function PracticeView({
   );
   const [counts, setCounts] = useState(initial.attemptCounts),
     [busy, setBusy] = useState(false),
+    [confirming, setConfirming] = useState(false),
     [error, setError] = useState("");
   const [start] = useState(Date.now),
     [seconds, setSeconds] = useState(0);
@@ -70,7 +72,7 @@ export default function PracticeView({
           All sessions
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" className="pg-alert">{error}</p>}
       {stage === "summary" ? (
         <>
           <h2>Session summary</h2>
@@ -81,7 +83,7 @@ export default function PracticeView({
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
           </p>
-          <p>
+          <p className="pg-notice">
             Finishing deletes your audio clip and keeps your attempts in
             history.
           </p>
@@ -96,7 +98,7 @@ export default function PracticeView({
             <button
               className="btn-primary"
               disabled={busy}
-              onClick={() => move(null)}
+              onClick={() => setConfirming(true)}
             >
               Finish
             </button>
@@ -125,12 +127,17 @@ export default function PracticeView({
               </button>
             </div>
           </div>
-          <progress
-            style={{ width: "100%", accentColor: "var(--color-primary)" }}
-            max={pieces.length}
-            value={index + 1}
-          />
-          {player.error && <p role="alert">{player.error}</p>}
+          <div
+            className="pg-progress"
+            role="progressbar"
+            aria-label="Session progress"
+            aria-valuemin={1}
+            aria-valuemax={pieces.length}
+            aria-valuenow={index + 1}
+          >
+            <span style={{ width: ((index + 1) / pieces.length) * 100 + "%" }} />
+          </div>
+          {player.error && <p role="alert" className="pg-alert">{player.error}</p>}
           {stage === "dictation" ? (
             <DictationStep
               key={piece.id}
@@ -146,6 +153,18 @@ export default function PracticeView({
           )}
         </>
       )}
+      <ConfirmDialog
+        open={confirming}
+        title="Finish and delete the clip?"
+        message="Your audio clip will be deleted. Your text attempts stay in history, and this session can no longer be resumed."
+        confirmLabel="Finish"
+        variant="danger"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          move(null);
+        }}
+      />
     </section>
   );
 }

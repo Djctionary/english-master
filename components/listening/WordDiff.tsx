@@ -21,14 +21,7 @@ export default function WordDiff({
   const marks = updated ? wordDiff(piece.text, answer).ops : ops;
   return (
     <div style={stack}>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(2,minmax(0,1fr))",
-          gap: "var(--space-lg)",
-          lineHeight: 1.8,
-        }}
-      >
+      <div className="diff-grid">
         {(["ref", "hyp"] as const).map((side) => (
           <div key={side}>
             <h3>
@@ -95,7 +88,7 @@ export default function WordDiff({
           >
             Cancel
           </button>
-          {error}
+          {error && <p role="alert" className="pg-alert">{error}</p>}
         </form>
       ) : (
         <div>

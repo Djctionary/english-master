@@ -1,8 +1,6 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
-import UserNav from "@/components/UserNav";
-import ThemeToggle from "@/components/ThemeToggle";
+import PageNav from "@/components/PageNav";
 import UploadCard from "@/components/listening/UploadCard";
 import SessionList from "@/components/listening/SessionList";
 import PracticeView from "@/components/listening/PracticeView";
@@ -23,22 +21,7 @@ export default function Listening() {
         <div className="page-header-title">
           <h1>Listening</h1>
         </div>
-        <nav className="page-header-nav" style={{ flexWrap: "wrap" }}>
-          <UserNav />
-          <div className="page-header-divider" />
-          <Link className="ui-button" href="/learn">
-            Learn
-          </Link>
-          <Link className="ui-button" href="/review">
-            Review
-          </Link>
-          <Link className="ui-button is-active" href="/listening">
-            Listening
-          </Link>
-          <Link href="/speaking" className="ui-button">Speaking</Link>
-          <div className="page-header-divider" />
-          <ThemeToggle />
-        </nav>
+        <PageNav active="/listening" />
       </header>
       {practice ? (
         <PracticeView initial={practice} close={() => open(undefined)} />

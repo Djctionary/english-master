@@ -557,3 +557,113 @@ select {
     padding-left: var(--space-sm) !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════
+   Practice modules (Listening, Speaking)
+   ══════════════════════════════════════════════════════════ */
+
+.pg-alert {
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-md);
+  background: var(--color-error-light);
+  color: var(--color-error-hover);
+  font-size: var(--text-small);
+  line-height: var(--leading-normal);
+}
+
+.pg-notice {
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-light);
+  color: var(--color-correction-heading);
+  font-size: var(--text-small);
+}
+
+.pg-muted {
+  color: var(--color-text-secondary);
+  font-size: var(--text-small);
+}
+
+.pg-empty {
+  padding: var(--space-xl) var(--space-lg);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  text-align: center;
+  font-size: var(--text-small);
+}
+
+.pg-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.pg-list-item small {
+  color: var(--color-text-secondary);
+}
+
+.pg-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-semibold);
+  text-transform: capitalize;
+}
+
+.pg-badge[data-status="active"] {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+
+.pg-badge[data-status="completed"] {
+  background: var(--color-success-light);
+  border-color: var(--color-success-border);
+  color: var(--color-success);
+}
+
+.pg-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.pg-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+  border-radius: inherit;
+  transition: width 200ms ease-out;
+}
+
+.pg-progress[data-low="true"] > span {
+  background: var(--color-error);
+}
+
+.diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  line-height: 1.8;
+}
+
+@media (max-width: 600px) {
+  .diff-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Summary, Practice } from "@/lib/listening";
-import { api, card, row } from "./shared";
+import { api, card } from "./shared";
 export default function SessionList({ open }: { open: (p: Practice) => void }) {
   const [list, setList] = useState<Summary[]>(),
     [error, setError] = useState("");
@@ -12,18 +12,20 @@ export default function SessionList({ open }: { open: (p: Practice) => void }) {
   return (
     <section className="card" style={card}>
       <h2>Session history</h2>
-      {error && <p role="alert">{error}</p>}
-      {!error && !list && "Loading…"}
-      {list?.length === 0 && "Your clips will appear here."}
+      {error && <p role="alert" className="pg-alert">{error}</p>}
+      {!error && !list && <p className="pg-muted" role="status">Loading…</p>}
+      {list?.length === 0 && <p className="pg-empty">Your clips will appear here.</p>}
       {list?.map((s) => (
-        <div key={s.id} style={{ ...row, justifyContent: "space-between" }}>
+        <div key={s.id} className="pg-list-item">
           <div>
             <strong>{s.title}</strong>
             <br />
             <small>
               {new Date(s.createdAt).toLocaleDateString()} · {s.segmentCount}{" "}
-              sentences · {s.status}
+              sentences
             </small>
+            {" "}
+            <span className="pg-badge" data-status={s.status}>{s.status}</span>
           </div>
           {s.status === "active" && (
             <button

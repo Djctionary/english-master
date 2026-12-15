@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   SentenceRecord,
@@ -16,8 +15,7 @@ import AudioPlayer from "@/components/AudioPlayer";
 import SentenceLibrary from "@/components/SentenceLibrary";
 import InlineTagBadge from "@/components/InlineTagBadge";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import ThemeToggle from "@/components/ThemeToggle";
-import UserNav from "@/components/UserNav";
+import PageNav from "@/components/PageNav";
 
 const PAGE_SIZE = 20;
 
@@ -297,20 +295,7 @@ export default function LearnWorkspace() {
             <h1>Analyze & collect.</h1>
           </div>
 
-          <nav className="page-header-nav">
-            <UserNav />
-            <div className="page-header-divider" />
-            <Link href="/learn" className="ui-button is-active">
-              Learn
-            </Link>
-            <Link href="/review" className="ui-button">
-              Review
-            </Link>
-            <Link href="/listening" className="ui-button">Listening</Link>
-            <Link href="/speaking" className="ui-button">Speaking</Link>
-            <div className="page-header-divider" />
-            <ThemeToggle />
-          </nav>
+          <PageNav active="/learn" />
         </header>
 
         {/* Input card */}

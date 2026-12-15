@@ -75,7 +75,7 @@ export default function RepeatStep({
           </div>
         </>
       ) : blob ? (
-        !error && <p role="status">Transcribing…</p>
+        !error && <p role="status" className="pg-muted">Transcribing…</p>
       ) : (
         <>
           <p>
@@ -100,7 +100,7 @@ export default function RepeatStep({
           </div>
         </>
       )}
-      {(error || rec.error) && <p role="alert">{error || rec.error}</p>}
+      {(error || rec.error) && <p role="alert" className="pg-alert">{error || rec.error}</p>}
       {heard &&
         !rec.pending &&
         !rec.recording &&

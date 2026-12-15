@@ -116,7 +116,7 @@ export default function UploadCard({ open }: { open: (p: Practice) => void }) {
         <span className="btn-secondary">{file ? "Change file" : "Browse"}</span>
       </button>
       {error && (
-        <p role="alert" style={{ color: "var(--color-correction-removed)" }}>
+        <p role="alert" className="pg-alert">
           {error}
         </p>
       )}

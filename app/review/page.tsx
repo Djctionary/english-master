@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import ThemeToggle from "@/components/ThemeToggle";
-import UserNav from "@/components/UserNav";
+import PageNav from "@/components/PageNav";
 import ProgressChart from "@/components/ProgressChart";
 import type {
   AnalysisResult,
@@ -222,20 +221,7 @@ export default function ReviewPage() {
           <div className="page-header-title">
             <h1>Listen & recall.</h1>
           </div>
-          <nav className="page-header-nav">
-            <UserNav />
-            <div className="page-header-divider" />
-            <Link href="/learn" className="ui-button">
-              Learn
-            </Link>
-            <Link href="/review" className="ui-button is-active">
-              Review
-            </Link>
-            <Link href="/listening" className="ui-button">Listening</Link>
-            <Link href="/speaking" className="ui-button">Speaking</Link>
-            <div className="page-header-divider" />
-            <ThemeToggle />
-          </nav>
+          <PageNav active="/review" />
         </header>
 
         {/* Stats bar */}

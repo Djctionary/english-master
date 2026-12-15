@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { findTheme } from "@/lib/speaking/questions";
 import type { HistoryItem, Detail } from "@/lib/speaking/types";
-import { api, card, row, stack } from "./shared";
+import { api, card, stack } from "./shared";
 import FeedbackPanel from "./FeedbackPanel";
 
 export default function DrillHistory({
@@ -20,19 +20,20 @@ export default function DrillHistory({
   return (
     <section className="card" style={card}>
       <h2>Drill history</h2>
-      {error && <p role="alert">{error}</p>}
-      {!list && !error && "Loading…"}
-      {list?.length === 0 && "Your interviews will appear here."}
+      {error && <p role="alert" className="pg-alert">{error}</p>}
+      {!list && !error && <p className="pg-muted" role="status">Loading…</p>}
+      {list?.length === 0 && <p className="pg-empty">Your interviews will appear here.</p>}
       {list?.map((d) => (
         <div key={d.id} style={stack}>
-          <div style={{ ...row, justifyContent: "space-between" }}>
+          <div className="pg-list-item">
             <div>
               <strong>{findTheme(d.themeId)?.title}</strong>
               <br />
               <small>
                 {new Date(d.createdAt).toLocaleDateString()} · {d.attemptCount}{" "}
-                attempts · {d.status}
-              </small>
+                attempts
+              </small>{" "}
+              <span className="pg-badge" data-status={d.status}>{d.status}</span>
             </div>
             <button
               className="btn-secondary"

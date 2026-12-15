@@ -65,7 +65,7 @@ export default function DrillView({
               );
             })}
           </ol>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert" className="pg-alert">{error}</p>}
           <button className="btn-primary" disabled={busy} onClick={finish}>
             Finish
           </button>
@@ -90,7 +90,7 @@ export default function DrillView({
                     setIndex((n) => n + 1);
                   }}
                 >
-                  {index === 3 ? "View summary" : "Next question"}
+                  {index === questions.length - 1 ? "View summary" : "Next question"}
                 </button>
               </div>
             </>

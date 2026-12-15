@@ -1,8 +1,6 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
-import UserNav from "@/components/UserNav";
-import ThemeToggle from "@/components/ThemeToggle";
+import PageNav from "@/components/PageNav";
 import ThemePicker from "@/components/speaking/ThemePicker";
 import DrillHistory from "@/components/speaking/DrillHistory";
 import DrillView from "@/components/speaking/DrillView";
@@ -23,27 +21,10 @@ export default function Speaking({ preview }: { preview: boolean }) {
         <div className="page-header-title">
           <h1>Speaking</h1>
         </div>
-        <nav className="page-header-nav" style={{ flexWrap: "wrap" }}>
-          <UserNav />
-          <div className="page-header-divider" />
-          <Link className="ui-button" href="/learn">
-            Learn
-          </Link>
-          <Link className="ui-button" href="/review">
-            Review
-          </Link>
-          <Link className="ui-button" href="/listening">
-            Listening
-          </Link>
-          <Link href="/speaking" className="ui-button is-active">
-            Speaking
-          </Link>
-          <div className="page-header-divider" />
-          <ThemeToggle />
-        </nav>
+        <PageNav active="/speaking" />
       </header>
       {preview && (
-        <p role="status">
+        <p role="status" className="pg-notice">
           Local preview · Transcripts are saved. Add OPENAI_API_KEY to enable AI
           feedback.
         </p>
