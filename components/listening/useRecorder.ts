@@ -57,10 +57,20 @@ export function useRecorder({ maxMs }: { maxMs: number }) {
       recorder.start();
       setRecording(true);
       timer.current = setTimeout(stop, maxMs);
-    } catch {
+    } catch (e) {
       stream?.getTracks().forEach((t) => t.stop());
+      console.error("Recording failed", e);
+      const name = (e as Error).name;
       setError(
-        "Check microphone access and use HTTPS or localhost in Chrome or Safari.",
+        !window.isSecureContext || !navigator.mediaDevices
+          ? "Recording needs HTTPS or localhost. Open the site over a secure address."
+          : name === "NotAllowedError" || name === "SecurityError"
+            ? "Microphone access is blocked. Allow it in the browser address bar or site settings, then try again."
+            : name === "NotFoundError" || name === "OverconstrainedError"
+              ? "No microphone was found. Connect one and try again."
+              : name === "NotReadableError" || name === "AbortError"
+                ? "The microphone is busy or unavailable. Close other apps using it and try again."
+                : "This browser cannot record audio. Use a current Chrome or Safari.",
       );
     } finally {
       setPending(false);
