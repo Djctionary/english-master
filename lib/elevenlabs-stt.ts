@@ -33,7 +33,13 @@ export async function transcribe(buffer: Buffer, mime: string) {
     body: form,
     signal: AbortSignal.timeout(60000),
   });
-  if (!res.ok) throw new Error("Transcription failed");
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 500);
+    console.error("ElevenLabs transcription failed", res.status, detail);
+    throw Object.assign(new Error("Transcription failed"), {
+      status: res.status,
+    });
+  }
   const data = await res.json();
   const words: Word[] = data.words
     .filter(

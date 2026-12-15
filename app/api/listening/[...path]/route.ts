@@ -63,6 +63,22 @@ async function speech(req: Request, repeat: boolean) {
         502,
       );
     }
+    const status = (cause as { status?: number }).status;
+    if (status === 401 || status === 403)
+      return error(
+        "ElevenLabs rejected the API key. Check that it is valid and has Speech to Text access.",
+        502,
+      );
+    if (status === 402 || status === 429)
+      return error(
+        "ElevenLabs quota or rate limit reached. Check your plan and try again later.",
+        502,
+      );
+    if (status === 400 || status === 422)
+      return error(
+        "ElevenLabs could not process this request. Check ELEVENLABS_STT_MODEL or try another clip.",
+        502,
+      );
     return error(
       "Transcription failed. Check ElevenLabs configuration and try again.",
       502,
