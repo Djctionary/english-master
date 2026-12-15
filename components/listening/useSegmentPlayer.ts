@@ -20,9 +20,11 @@ export function useSegmentPlayer(id: string, piece: Segment) {
         if (!res.ok) throw Error();
         const blob = await res.blob();
         if (!controller.signal.aborted) {
+          audio.onloadedmetadata = () => {
+            if (!controller.signal.aborted) setReady(true);
+          };
           audio.src = URL.createObjectURL(blob);
           audio.load();
-          setReady(true);
         }
       })
       .catch(() => {
@@ -55,8 +57,24 @@ export function useSegmentPlayer(id: string, piece: Segment) {
     setPlaying(true);
     setError("");
     try {
-      audio.currentTime = Math.max(0, piece.startMs - 150) / 1000;
+      const from = Math.max(0, piece.startMs - 150) / 1000;
+      audio.currentTime = from;
       await audio.play();
+      // Playback can start and stop at once without any error, for example
+      // when the seek was ignored or the device is muted. Say so instead of
+      // staying silent.
+      await new Promise((r) => setTimeout(r, 400));
+      if (
+        player.current === audio &&
+        audio.paused &&
+        audio.currentTime <= from + 0.05
+      ) {
+        setPlaying(false);
+        setError(
+          "No sound was played. Check the volume, the silent switch and whether this tab is muted.",
+        );
+        return false;
+      }
       return true;
     } catch {
       setPlaying(false);
