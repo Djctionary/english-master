@@ -5,10 +5,11 @@ import { wordDiff } from "@/lib/word-diff";
 function words(text: string) {
   return text.split(" ").map((text, i) => ({ text, start: i, end: i + 0.5 }));
 }
-it("splits punctuation, respects abbreviations and folds short tails", () => {
-  expect(segment(words("Dr. Smith left. Where is he? Here!"))).toEqual([
+it("splits punctuation, respects abbreviations and preserves short replies", () => {
+  expect(segment(words("Dr. Smith left. Where is he? Here!"))).toMatchObject([
     { text: "Dr. Smith left.", startMs: 0, endMs: 2500 },
-    { text: "Where is he? Here!", startMs: 3e3, endMs: 6500 },
+    { text: "Where is he?", startMs: 3e3, endMs: 5500 },
+    { text: "Here!", startMs: 6000, endMs: 6500 },
   ]);
 });
 it("waits for a comma or pause in long speech", () => {
@@ -39,3 +40,39 @@ it("matches arbitrary text against itself", () =>
       wordDiff(s, s).ops.every((o) => o.type === "match"),
     ),
   ));
+
+it("never joins different speakers even when the model requests one sentence", () => {
+  const dialogue = words("Wait what now").map((w, i) => ({
+    ...w,
+    speaker: i ? "B" : "A",
+  }));
+  const result = segment(dialogue, [2]);
+  expect(result.map((p) => p.text)).toEqual(["Wait", "what now"]);
+  expect(result.flatMap((p) => p.words)).toEqual(dialogue);
+});
+
+it("accepts semantic boundaries and rejects partial, duplicate or unordered indices", () => {
+  const input = words("one two three four");
+  expect(segment(input, [1, 3]).map((p) => p.text)).toEqual([
+    "one two",
+    "three four",
+  ]);
+  for (const ends of [[1], [1, 1, 3], [2, 1, 3], [-1, 3], [0.5, 3], null])
+    expect(segment(input, ends)).toEqual(segment(input));
+});
+
+it("preserves original tokens and timestamps across local splits", () => {
+  fc.assert(
+    fc.property(
+      fc.array(fc.constantFrom("Dr.", "hey!", "a", "b,", "c?")),
+      (tokens) => {
+        const input = tokens.map((text, i) => ({
+          text,
+          start: i,
+          end: i + 0.3,
+        }));
+        expect(segment(input).flatMap((p) => p.words)).toEqual(input);
+      },
+    ),
+  );
+});

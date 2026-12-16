@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.0-alpha — Listening refactor (16/12/2026)
+
+- Start directly in Repeat, replay freely and keep revealed transcripts open on retries. Remove typing from practice and preserve dictation history.
+- Preserve short replies, speaker changes and original word timings on new uploads. Validate AI sentence boundaries and fall back to local rules.
+- Select a word or phrase to hear the original audio. Analyze on demand with Learn’s English explanations, then optionally save to Review with audio.
+- Compare recordings with the original even when transcription fails. Add mobile touch targets, recorder format fallback and actionable microphone errors.
+- Add nullable timings and analysis fields to listening_segments on first use. Older clips retain sentence playback.
+
 ## v1.6.1-alpha — Practice UI polish (15/12/2026)
 
 - Added a shared `PageNav` component for Learn, Review, Listening and Speaking, replacing four copied nav blocks.

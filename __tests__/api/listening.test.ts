@@ -5,6 +5,22 @@ import { GET } from "@/app/api/listening/[...path]/route";
 import { transcribe } from "@/lib/elevenlabs-stt";
 import { MB } from "@/lib/listening";
 let userId = 1;
+vi.mock("@/lib/openai", () => ({
+  generateAudio: vi.fn(async () => ({
+    filename: "a.mp3",
+    data: Buffer.from("audio"),
+  })),
+  analyzeSentence: vi.fn(async () => ({ correctedSentence: "Hello!" })),
+}));
+vi.mock("@/lib/sentence-store", () => ({
+  initDatabase: vi.fn(),
+  getUserVoiceId: vi.fn(),
+  findSentenceByText: vi.fn(),
+  insertSentence: vi.fn(async () => ({ id: 7 })),
+}));
+vi.mock("@/lib/listening-segmentation", async () => ({
+  segmentClip: (await import("@/lib/segment")).segment,
+}));
 vi.mock("@/lib/auth", () => ({ getAuthFromCookie: () => ({ userId }) }));
 vi.mock("@/lib/elevenlabs-stt", () => ({ transcribe: vi.fn() }));
 vi.mock("@/lib/listening-store", async (original) => ({
@@ -100,4 +116,47 @@ it("isolates sessions and removes audio without losing history", async () => {
     session: { currentIndex: 1, status: "completed" },
     attemptCounts: { dictation: 1, repeat: 1 },
   });
+});
+
+it("keeps speaker timings on resume, analyzes privately and saves only on request", async () => {
+  const { analyzeSentence, generateAudio } = await import("@/lib/openai");
+  const { findSentenceByText, insertSentence } =
+    await import("@/lib/sentence-store");
+  const words = [{ text: "Hey!", start: 0, end: 0.7, speaker: "A" }];
+  stt.mockResolvedValue({ text: "Hey!", words });
+  const { session, segments } = await (
+    await call("sessions", "POST", upload())
+  ).json();
+  expect(stt).toHaveBeenLastCalledWith(expect.any(Buffer), "audio/mpeg", true);
+  expect((await store.get(1, session.id))?.segments[0].words).toEqual(words);
+  const p = "segments/" + segments[0].id;
+  userId = 2;
+  expect((await call(p + "/analyze", "POST")).status).toBe(404);
+  expect((await call(p + "/review", "POST")).status).toBe(404);
+  userId = 1;
+  expect((await call(p + "/review", "POST")).status).toBe(409);
+  for (let i = 0; i < 2; i++) {
+    const data = await (await call(p + "/analyze", "POST")).json();
+    expect(data.correctedSentence).toBe("Hey!");
+  }
+  expect(analyzeSentence).toHaveBeenCalledTimes(1);
+  expect(generateAudio).not.toHaveBeenCalled();
+  vi.mocked(generateAudio).mockRejectedValueOnce(Error("offline"));
+  expect((await call(p + "/review", "POST")).status).toBe(502);
+  expect(insertSentence).not.toHaveBeenCalled();
+  expect((await call(p + "/review", "POST")).status).toBe(200);
+  expect(insertSentence).toHaveBeenCalledWith(
+    expect.objectContaining({ sentence: "Hey!", audioFilename: "a.mp3" }),
+    1,
+    Buffer.from("audio"),
+  );
+  vi.mocked(findSentenceByText).mockResolvedValueOnce({
+    id: 7,
+    audioFilename: "a.mp3",
+  } as Awaited<ReturnType<typeof findSentenceByText>>);
+  expect((await call(p + "/review", "POST")).status).toBe(200);
+  expect(insertSentence).toHaveBeenCalledTimes(1);
+  const fixed = await (await call(p, "PATCH", { text: "Hi!" })).json();
+  expect(fixed.words).toBeUndefined();
+  expect((await call(p + "/review", "POST")).status).toBe(409);
 });

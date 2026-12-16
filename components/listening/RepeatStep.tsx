@@ -3,19 +3,23 @@ import type { Op } from "@/lib/word-diff";
 import type { StepProps } from "./PracticeView";
 import { useRecorder } from "./useRecorder";
 import WordDiff from "./WordDiff";
-import { api, row } from "./shared";
+import { api } from "./shared";
+import Transcript from "./Transcript";
+import styles from "./Practice.module.css";
 export default function RepeatStep({
   piece,
   player,
   fix,
   next,
   count,
-}: StepProps) {
+  visible,
+  reveal,
+}: StepProps & { visible: boolean; reveal: () => void }) {
   const rec = useRecorder({ maxMs: 30000 });
-  const [heard, setHeard] = useState(false),
-    [error, setError] = useState("");
+  const [error, setError] = useState("");
   const [result, setResult] = useState<{ diff: Op[]; sttText: string }>();
   const mine = useRef<HTMLAudioElement>(null);
+  const [playError, setPlayError] = useState("");
   const blob = rec.clip?.blob;
   useEffect(() => {
     if (!blob) return;
@@ -36,95 +40,104 @@ export default function RepeatStep({
       })
       .catch((e) => setError(e.message));
   }, [blob, piece.id, count]);
+  const locked = rec.pending || rec.recording;
+  function play(from?: number, to?: number) {
+    mine.current?.pause();
+    setPlayError("");
+    void player.play(from, to);
+  }
   return (
     <>
-      <h2>Repeat</h2>
-      {result ? (
-        <>
-          <WordDiff
-            piece={piece}
-            answer={result.sttText}
-            ops={result.diff}
-            fix={fix}
-            repeat
-          />
-          <audio ref={mine} src={rec.clip?.url} />
-          <div style={row}>
-            <button
-              className="btn-secondary"
-              onClick={() => {
-                mine.current?.pause();
-                player.play();
-              }}
-            >
-              Play original
-            </button>
-            <button
-              className="btn-secondary"
-              onClick={() => {
-                player.stop();
-                const a = mine.current!;
-                a.currentTime = 0;
-                a.play().catch(() =>
-                  setError("Could not play your recording."),
-                );
-              }}
-            >
-              Play mine
-            </button>
-          </div>
-        </>
-      ) : blob ? (
-        !error && <p role="status" className="pg-muted">Transcribing…</p>
-      ) : (
-        <>
-          <p>
-            Listen once, then repeat the sentence from memory. Recording stops
-            after 30 seconds.
-          </p>
-          <div style={row}>
-            <button
-              className="btn-secondary"
-              disabled={heard || !player.ready || player.playing}
-              onClick={async () => setHeard(await player.play())}
-            >
-              Listen
-            </button>
-            <button
-              className="btn-primary"
-              disabled={!heard || player.playing || rec.pending}
-              onClick={rec.recording ? rec.stop : rec.start}
-            >
-              {rec.recording ? "Stop" : rec.pending ? "Starting…" : "Record"}
-            </button>
-          </div>
-        </>
-      )}
-      {(error || rec.error) && <p role="alert" className="pg-alert">{error || rec.error}</p>}
-      {heard &&
-        !rec.pending &&
-        !rec.recording &&
-        (!blob || result || error) && (
-          <div style={row}>
-            <button
-              className="btn-secondary"
-              onClick={() => {
-                player.stop();
-                rec.clear();
-                setHeard(false);
-                setResult(undefined);
-                setError("");
-              }}
-            >
-              Again
-            </button>
-            {result && (
-              <button className="btn-primary" onClick={next}>
-                Next sentence
-              </button>
-            )}
-          </div>
+      <div className={styles.controls}>
+        <button
+          className="btn-secondary"
+          disabled={locked || !player.ready}
+          onClick={() => (player.playing ? player.stop() : play())}
+        >
+          {player.playing ? "Stop audio" : "Play original"}
+        </button>
+        {blob ? (
+          <button
+            className="btn-secondary"
+            onClick={() => {
+              player.stop();
+              const audio = mine.current!;
+              audio.currentTime = 0;
+              setPlayError("");
+              audio
+                .play()
+                .catch(() => setPlayError("Could not play your recording."));
+            }}
+          >
+            Play mine
+          </button>
+        ) : (
+          <button
+            className="btn-primary"
+            disabled={rec.pending || player.playing}
+            onClick={rec.recording ? rec.stop : rec.start}
+          >
+            {rec.recording
+              ? "Stop recording"
+              : rec.pending
+                ? "Starting…"
+                : "Record"}
+          </button>
         )}
+      </div>
+      {!blob && (
+        <small className="pg-muted">
+          {rec.recording ? "Recording… " : ""}Recording stops after 30 seconds.
+        </small>
+      )}
+      {blob && <audio ref={mine} src={rec.clip?.url} />}
+      {blob && !result && !error && <p role="status">Transcribing…</p>}
+      {(error || rec.error || playError) && (
+        <p role="alert" className="pg-alert">
+          {error || rec.error || playError}
+        </p>
+      )}
+      {blob && (result || error) && (
+        <div className={styles.controls}>
+          <button
+            className="btn-secondary"
+            onClick={() => {
+              player.stop();
+              mine.current?.pause();
+              rec.clear();
+              setResult(undefined);
+              setError("");
+              setPlayError("");
+            }}
+          >
+            Try again
+          </button>
+          <button className="btn-primary" onClick={next}>
+            Next sentence
+          </button>
+        </div>
+      )}
+      {result && (
+        <WordDiff
+          piece={piece}
+          answer={result.sttText}
+          ops={result.diff}
+          fix={fix}
+          repeat
+        />
+      )}
+      {visible ? (
+        <Transcript
+          key={piece.text}
+          piece={piece}
+          play={play}
+          disabled={locked || player.playing}
+        />
+      ) : (
+        <button className="ui-button" onClick={reveal}>
+          Show transcript
+        </button>
+      )}
     </>
   );
 }

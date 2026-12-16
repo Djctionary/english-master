@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Segment } from "@/lib/listening";
 export function useSegmentPlayer(id: string, piece: Segment) {
   const player = useRef<HTMLAudioElement | null>(null);
+  const until = useRef(0);
   const [ready, setReady] = useState(false),
     [playing, setPlaying] = useState(false),
     [error, setError] = useState("");
@@ -39,7 +40,7 @@ export function useSegmentPlayer(id: string, piece: Segment) {
   useEffect(() => {
     const audio = player.current!;
     const timer = setInterval(() => {
-      if (!audio.paused && audio.currentTime * 1000 >= piece.endMs + 150)
+      if (!audio.paused && audio.currentTime * 1000 >= until.current)
         audio.pause();
     }, 25);
     return () => {
@@ -50,12 +51,13 @@ export function useSegmentPlayer(id: string, piece: Segment) {
   function stop() {
     player.current?.pause();
   }
-  async function play() {
+  async function play(from = piece.startMs, to = piece.endMs) {
     const audio = player.current!;
     setPlaying(true);
     setError("");
     try {
-      audio.currentTime = Math.max(0, piece.startMs - 150) / 1000;
+      until.current = to;
+      audio.currentTime = Math.max(0, from) / 1000;
       await audio.play();
       return true;
     } catch {

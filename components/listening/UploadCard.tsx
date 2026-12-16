@@ -50,7 +50,8 @@ export default function UploadCard({ open }: { open: (p: Practice) => void }) {
       <div>
         <h2>Practice with a clip</h2>
         <p className={styles.hint}>
-          Type what you hear, then repeat each sentence.
+          Listen, replay and repeat at your own pace. Uploads use speech
+          recognition and may use AI to split the transcript.
         </p>
       </div>
       <input

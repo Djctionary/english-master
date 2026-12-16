@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import type { Practice, Segment } from "@/lib/listening";
 import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
 import { api, card, row } from "./shared";
-import DictationStep from "./DictationStep";
+import styles from "./Practice.module.css";
 import RepeatStep from "./RepeatStep";
 import ConfirmDialog from "@/components/ConfirmDialog";
 export type StepProps = {
@@ -22,9 +22,8 @@ export default function PracticeView({
   const { session } = initial;
   const [pieces, setPieces] = useState(initial.segments),
     [index, setIndex] = useState(session.currentIndex);
-  const [stage, setStage] = useState<"dictation" | "repeat" | "summary">(
-    "dictation",
-  );
+  const [stage, setStage] = useState<"repeat" | "summary">("repeat");
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [counts, setCounts] = useState(initial.attemptCounts),
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false),
@@ -57,7 +56,7 @@ export default function PracticeView({
       );
       if (to === null) return close();
       setIndex(to);
-      setStage("dictation");
+      setStage("repeat");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -65,20 +64,23 @@ export default function PracticeView({
     }
   }
   return (
-    <section className="card" style={card}>
+    <section className={`card ${styles.practice}`} style={card}>
       <div style={{ ...row, justifyContent: "space-between" }}>
         <strong>{session.title}</strong>
         <button className="ui-button" onClick={close} disabled={busy}>
           All sessions
         </button>
       </div>
-      {error && <p role="alert" className="pg-alert">{error}</p>}
+      {error && (
+        <p role="alert" className="pg-alert">
+          {error}
+        </p>
+      )}
       {stage === "summary" ? (
         <>
           <h2>Session summary</h2>
           <p>
-            {pieces.length} sentences · {counts.dictation} dictation attempts ·{" "}
-            {counts.repeat} repeat attempts
+            {pieces.length} sentences ·{counts.repeat} repeat attempts
           </p>
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
@@ -91,7 +93,7 @@ export default function PracticeView({
             <button
               className="btn-secondary"
               disabled={busy}
-              onClick={() => setStage("dictation")}
+              onClick={() => setStage("repeat")}
             >
               Back
             </button>
@@ -135,22 +137,24 @@ export default function PracticeView({
             aria-valuemax={pieces.length}
             aria-valuenow={index + 1}
           >
-            <span style={{ width: ((index + 1) / pieces.length) * 100 + "%" }} />
+            <span
+              style={{ width: ((index + 1) / pieces.length) * 100 + "%" }}
+            />
           </div>
-          {player.error && <p role="alert" className="pg-alert">{player.error}</p>}
-          {stage === "dictation" ? (
-            <DictationStep
-              key={piece.id}
-              {...{ piece, player, fix, count }}
-              next={() => setStage("repeat")}
-            />
-          ) : (
-            <RepeatStep
-              key={piece.id}
-              {...{ piece, player, fix, count }}
-              next={() => move(index + 1)}
-            />
+          {player.error && (
+            <p role="alert" className="pg-alert">
+              {player.error}
+            </p>
           )}
+          <RepeatStep
+            key={piece.id}
+            {...{ piece, player, fix, count }}
+            visible={revealed.has(piece.id)}
+            reveal={() =>
+              setRevealed((current) => new Set(current).add(piece.id))
+            }
+            next={() => move(index + 1)}
+          />
         </>
       )}
       <ConfirmDialog

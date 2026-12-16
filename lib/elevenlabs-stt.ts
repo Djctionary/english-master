@@ -1,5 +1,9 @@
 import type { Word } from "./segment";
-export async function transcribe(buffer: Buffer, mime: string) {
+export async function transcribe(
+  buffer: Buffer,
+  mime: string,
+  diarize = false,
+) {
   const key = process.env.ELEVENLABS_API_KEY?.trim();
   if (
     !key &&
@@ -23,7 +27,7 @@ export async function transcribe(buffer: Buffer, mime: string) {
     language_code: "en",
     timestamps_granularity: "word",
     tag_audio_events: "false",
-    diarize: "false",
+    diarize: String(diarize),
     no_verbatim: "false",
   }))
     form.set(k, v);
@@ -51,6 +55,13 @@ export async function transcribe(buffer: Buffer, mime: string) {
         Number.isFinite(w.end) &&
         w.end >= w.start,
     )
-    .map(({ text, start, end }: Word) => ({ text: text.trim(), start, end }));
+    .map(
+      ({ text, start, end, speaker_id }: Word & { speaker_id?: string }) => ({
+        text: text.trim(),
+        start,
+        end,
+        ...(speaker_id ? { speaker: speaker_id } : {}),
+      }),
+    );
   return { text: data.text as string, words };
 }
