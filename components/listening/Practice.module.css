@@ -1,0 +1,36 @@
+.practice button {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-sm);
+}
+.transcript {
+  line-height: 1.7;
+  font-size: 1.125rem;
+}
+.transcript button {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0 0.15em;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.transcript button[aria-pressed="true"] {
+  background: var(--color-text);
+  color: var(--color-bg, white);
+}
+.practice summary {
+  cursor: pointer;
+  padding-block: 0.75rem;
+}
+@media (max-width: 600px) {
+  .practice {
+    padding: var(--space-md) !important;
+    gap: var(--space-md) !important;
+  }
+}

@@ -2,12 +2,18 @@ import Database from "better-sqlite3";
 import { Pool } from "pg";
 import { getDatabasePath } from "./storage-paths";
 import type { Session, Segment, Summary } from "./listening";
+import type { AnalysisResult } from "./types";
 import type { Piece } from "./segment";
 import { randomUUID } from "node:crypto";
 
 const fields =
   'id,title,status,created_at AS "createdAt",duration_ms AS "durationMs",current_index AS "currentIndex"';
-const segmentFields = 'id,idx,text,start_ms AS "startMs",end_ms AS "endMs"';
+const segmentFields =
+  'id,idx,text,start_ms AS "startMs",end_ms AS "endMs",timings';
+type StoredSegment = Segment & { timings: string | null };
+function decode({ timings, ...piece }: StoredSegment): Segment {
+  return timings ? { ...piece, words: JSON.parse(timings) } : piece;
+}
 const owned =
   "SELECT id FROM listening_sessions WHERE user_id=? AND status='active'";
 export class ListeningStore {
@@ -32,8 +38,27 @@ export class ListeningStore {
  ${kind === "dictation" ? "typed_text TEXT NOT NULL,word_accuracy REAL NOT NULL" : "stt_text TEXT NOT NULL"});`,
    )
    .join("\n")}`;
-    if (this.db instanceof Pool) await this.db.query(ddl);
-    else this.db.exec(ddl);
+    if (this.db instanceof Pool) {
+      await this.db.query(
+        ddl +
+          `
+        ALTER TABLE listening_segments ADD COLUMN IF NOT EXISTS timings TEXT,
+          ADD COLUMN IF NOT EXISTS analysis TEXT;`,
+      );
+    } else {
+      const db = this.db;
+      db.transaction(() => {
+        db.exec(ddl);
+        const fields = db.pragma("table_info(listening_segments)") as {
+          name: string;
+        }[];
+        for (const column of ["timings", "analysis"])
+          if (!fields.some((f) => f.name === column))
+            db.exec(
+              "ALTER TABLE listening_segments ADD COLUMN " + column + " TEXT",
+            );
+      }).immediate();
+    }
   }
   private async rows<T>(sql: string, ...args: unknown[]): Promise<T[]> {
     await (this.ready ??= this.init().catch((e) => {
@@ -66,12 +91,12 @@ export class ListeningStore {
       "INSERT INTO listening_sessions(id,user_id,title,audio_data,audio_mime,duration_ms,created_at) VALUES(?,?,?,?,?,?,?)";
     const args = [id, user, title, data, mime, durationMs, createdAt];
     const columns =
-      "INSERT INTO listening_segments(id,session_id,idx,text,start_ms,end_ms)";
+      "INSERT INTO listening_segments(id,session_id,idx,text,start_ms,end_ms,timings)";
     if (this.db instanceof Pool) {
       await this.rows(
         `WITH added AS (${insert} RETURNING id)
- ${columns} SELECT s.id,added.id,s.idx,s.text,s."startMs",s."endMs" FROM added CROSS JOIN
- jsonb_to_recordset(?::jsonb) AS s(id text,idx int,text text,"startMs" int,"endMs" int)`,
+ ${columns} SELECT s.id,added.id,s.idx,s.text,s."startMs",s."endMs",s.words::text FROM added CROSS JOIN
+ jsonb_to_recordset(?::jsonb) AS s(id text,idx int,text text,"startMs" int,"endMs" int,words jsonb)`,
         ...args,
         JSON.stringify(segments),
       );
@@ -80,9 +105,17 @@ export class ListeningStore {
       await (this.ready ??= this.init());
       db.transaction(() => {
         db.prepare(insert).run(...args);
-        const add = db.prepare(columns + " VALUES(?,?,?,?,?,?)");
+        const add = db.prepare(columns + " VALUES(?,?,?,?,?,?,?)");
         for (const s of segments)
-          add.run(s.id, id, s.idx, s.text, s.startMs, s.endMs);
+          add.run(
+            s.id,
+            id,
+            s.idx,
+            s.text,
+            s.startMs,
+            s.endMs,
+            JSON.stringify(s.words) ?? null,
+          );
       })();
     }
     return {
@@ -114,7 +147,7 @@ export class ListeningStore {
     if (!session) return;
     const filter =
       "session_id IN (SELECT id FROM listening_sessions WHERE user_id=? AND id=?)";
-    const segments = await this.rows<Segment>(
+    const segments = await this.rows<StoredSegment>(
       `SELECT ${segmentFields} FROM listening_segments WHERE ${filter} ORDER BY idx`,
       user,
       id,
@@ -132,7 +165,7 @@ export class ListeningStore {
       );
     return {
       session,
-      segments,
+      segments: segments.map(decode),
       attemptCounts: {
         dictation: await count("dictation"),
         repeat: await count("repeat"),
@@ -169,20 +202,36 @@ export class ListeningStore {
   }
   async segment(user: number, id: string, text?: string) {
     const where = `WHERE id=? AND session_id IN (${owned})`;
-    return (
+    const row = (
       await (text === undefined
-        ? this.rows<Segment>(
+        ? this.rows<StoredSegment>(
             `SELECT ${segmentFields} FROM listening_segments ${where}`,
             id,
             user,
           )
-        : this.rows<Segment>(
-            `UPDATE listening_segments SET text=? ${where} RETURNING ${segmentFields}`,
+        : this.rows<StoredSegment>(
+            `UPDATE listening_segments SET text=?,timings=NULL,analysis=NULL ${where} RETURNING ${segmentFields}`,
             text,
             id,
             user,
           ))
     )[0];
+    return row && decode(row);
+  }
+  async analysis(user: number, piece: Segment, result?: AnalysisResult) {
+    const where = `WHERE id=? AND text=? AND session_id IN (${owned})`;
+    const [row] = await this.rows<{ analysis: string | null }>(
+      result
+        ? `UPDATE listening_segments SET analysis=? ${where} RETURNING analysis`
+        : `SELECT analysis FROM listening_segments ${where}`,
+      ...(result ? [JSON.stringify(result)] : []),
+      piece.id,
+      piece.text,
+      user,
+    );
+    return row?.analysis
+      ? (JSON.parse(row.analysis) as AnalysisResult)
+      : undefined;
   }
   async attempt(user: number, id: string, text: string, accuracy?: number) {
     const dict = accuracy !== undefined;
