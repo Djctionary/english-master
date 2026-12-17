@@ -155,7 +155,11 @@ async function handle(
     }
     if (method === "POST" && action === "analyze") {
       const cached = await store.analysis(user, piece);
-      if (cached) return json(cached);
+      await initDatabase();
+      const existing = await findSentenceByText(piece.text, user);
+      const inReview = !!existing?.audioFilename;
+      if (inReview) return json({ ...existing.analysis, inReview });
+      if (cached) return json({ ...cached, inReview });
       try {
         const result = await analyzeSentence(piece.text, true);
         const saved = await store.analysis(user, piece, {
@@ -165,7 +169,7 @@ async function handle(
           corrections: [],
         });
         return saved
-          ? json(saved)
+          ? json({ ...saved, inReview })
           : error("Transcript changed. Try again.", 409);
       } catch {
         return error("Analysis unavailable. Try again later.", 502);

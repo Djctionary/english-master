@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { Op } from "@/lib/word-diff";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { wordDiff, type Op } from "@/lib/word-diff";
 import type { StepProps } from "./PracticeView";
 import { useRecorder } from "./useRecorder";
 import WordDiff from "./WordDiff";
@@ -12,9 +12,10 @@ export default function RepeatStep({
   fix,
   next,
   count,
+  busy,
   visible,
   reveal,
-}: StepProps & { visible: boolean; reveal: () => void }) {
+}: StepProps & { busy: boolean; visible: boolean; reveal: () => void }) {
   const rec = useRecorder({ maxMs: 30000 });
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ diff: Op[]; sttText: string }>();
@@ -40,6 +41,11 @@ export default function RepeatStep({
       })
       .catch((e) => setError(e.message));
   }, [blob, piece.id, count]);
+  const ops = useMemo(
+    () => (result ? wordDiff(piece.text, result.sttText).ops : []),
+    [piece.text, result],
+  );
+  const perfect = allWordsMatch(ops);
   const locked = rec.pending || rec.recording;
   function play(from?: number, to?: number) {
     mine.current?.pause();
@@ -85,10 +91,17 @@ export default function RepeatStep({
           </button>
         )}
       </div>
-      {!blob && (
-        <small className="pg-muted">
-          {rec.recording ? "Recording… " : ""}Recording stops after 30 seconds.
-        </small>
+      {rec.recording ? (
+        <RecordingTimer />
+      ) : (
+        !blob && (
+          <small className="pg-muted">Recording stops after 30 seconds.</small>
+        )
+      )}
+      {perfect && (
+        <div className={styles.success} role="status">
+          <span aria-hidden="true">✓</span> Perfect! Every word matched.
+        </div>
       )}
       {blob && <audio ref={mine} src={rec.clip?.url} />}
       {blob && !result && !error && <p role="status">Transcribing…</p>}
@@ -105,6 +118,7 @@ export default function RepeatStep({
               player.stop();
               mine.current?.pause();
               rec.clear();
+              void rec.start();
               setResult(undefined);
               setError("");
               setPlayError("");
@@ -112,20 +126,32 @@ export default function RepeatStep({
           >
             Try again
           </button>
-          <button className="btn-primary" onClick={next}>
+          <button className="btn-primary" disabled={busy} onClick={next}>
             Next sentence
           </button>
         </div>
       )}
-      {result && (
-        <WordDiff
-          piece={piece}
-          answer={result.sttText}
-          ops={result.diff}
-          fix={fix}
-          repeat
-        />
-      )}
+      {result &&
+        (perfect ? (
+          <details>
+            <summary>Compare words</summary>
+            <WordDiff
+              piece={piece}
+              answer={result.sttText}
+              ops={ops}
+              fix={fix}
+              repeat
+            />
+          </details>
+        ) : (
+          <WordDiff
+            piece={piece}
+            answer={result.sttText}
+            ops={ops}
+            fix={fix}
+            repeat
+          />
+        ))}
       {visible ? (
         <Transcript
           key={piece.text}
@@ -139,5 +165,29 @@ export default function RepeatStep({
         </button>
       )}
     </>
+  );
+}
+
+export function allWordsMatch(ops: Op[]) {
+  return ops.length > 0 && ops.every((op) => op.type === "match");
+}
+function RecordingTimer() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const timer = setInterval(
+      () =>
+        setSeconds(
+          Math.min(30, Math.floor((performance.now() - start) / 1000)),
+        ),
+      200,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className={styles.timer}>
+      <strong>Recording · 0:{String(seconds).padStart(2, "0")} / 0:30</strong>
+      <progress aria-label="Recording duration" max={30} value={seconds} />
+    </div>
   );
 }

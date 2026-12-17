@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { Segment } from "@/lib/listening";
-export function useSegmentPlayer(id: string, piece: Segment) {
+export function playbackRange(pieces: Segment[], index: number) {
+  const { startMs, endMs } = pieces[index];
+  const previous = pieces[index - 1]?.endMs ?? 0;
+  const next = pieces[index + 1]?.startMs ?? Infinity;
+  // Only borrow silence, never trim overlapping speech.
+  return [
+    startMs - Math.min(250, Math.max(0, startMs - previous)),
+    endMs + Math.min(150, Math.max(0, next - endMs)),
+  ] as const;
+}
+export function useSegmentPlayer(id: string, pieces: Segment[], index: number) {
+  const [start, end] = playbackRange(pieces, index);
+  const request = useRef(0);
   const player = useRef<HTMLAudioElement | null>(null);
   const until = useRef(0);
   const [ready, setReady] = useState(false),
@@ -13,7 +25,10 @@ export function useSegmentPlayer(id: string, piece: Segment) {
     audio.preload = "auto";
     audio.onerror = () =>
       setError("This browser cannot play the clip. Try MP3.");
-    audio.onpause = () => setPlaying(false);
+    audio.onpause = () => {
+      if (audio.paused) setPlaying(false);
+    };
+    audio.onended = () => setPlaying(false);
     fetch("/api/listening/sessions/" + id + "/audio", {
       signal: controller.signal,
     })
@@ -47,11 +62,14 @@ export function useSegmentPlayer(id: string, piece: Segment) {
       clearInterval(timer);
       audio.pause();
     };
-  }, [piece.id, piece.endMs]);
+  }, [id]);
   function stop() {
+    request.current++;
     player.current?.pause();
+    setPlaying(false);
   }
-  async function play(from = piece.startMs, to = piece.endMs) {
+  async function play(from = start, to = end) {
+    const token = ++request.current;
     const audio = player.current!;
     setPlaying(true);
     setError("");
@@ -61,6 +79,7 @@ export function useSegmentPlayer(id: string, piece: Segment) {
       await audio.play();
       return true;
     } catch {
+      if (request.current !== token) return false;
       setPlaying(false);
       setError("Playback failed. Try again.");
       return false;

@@ -137,6 +137,7 @@ it("keeps speaker timings on resume, analyzes privately and saves only on reques
   expect((await call(p + "/review", "POST")).status).toBe(409);
   for (let i = 0; i < 2; i++) {
     const data = await (await call(p + "/analyze", "POST")).json();
+    expect(data.inReview).toBe(false);
     expect(data.correctedSentence).toBe("Hey!");
   }
   expect(analyzeSentence).toHaveBeenCalledTimes(1);
@@ -156,6 +157,16 @@ it("keeps speaker timings on resume, analyzes privately and saves only on reques
   } as Awaited<ReturnType<typeof findSentenceByText>>);
   expect((await call(p + "/review", "POST")).status).toBe(200);
   expect(insertSentence).toHaveBeenCalledTimes(1);
+  vi.mocked(findSentenceByText).mockResolvedValueOnce({
+    id: 7,
+    audioFilename: "a.mp3",
+    analysis: { paraphrase: "Existing card" },
+  } as Awaited<ReturnType<typeof findSentenceByText>>);
+  expect(await (await call(p + "/analyze", "POST")).json()).toMatchObject({
+    inReview: true,
+    paraphrase: "Existing card",
+  });
+  expect(analyzeSentence).toHaveBeenCalledTimes(1);
   const fixed = await (await call(p, "PATCH", { text: "Hi!" })).json();
   expect(fixed.words).toBeUndefined();
   expect((await call(p + "/review", "POST")).status).toBe(409);

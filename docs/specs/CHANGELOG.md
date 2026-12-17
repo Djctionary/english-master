@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.1-alpha — Listening interaction (17/12/2026)
+
+- Play the destination sentence when navigating. Allow up to 250 ms before and 150 ms after a sentence within adjacent gaps. Keep selected phrase boundaries exact.
+- Start recording on Try again. Show elapsed time and progress through the 30-second limit.
+- Celebrate exact word matches with an animated checkmark and a collapsed comparison. Extra words prevent a perfect match. Progression remains manual.
+- Share Review’s Meaning, Key vocabulary and Structure display. Reuse existing cards. Only the explicit star saves an analyzed sentence to Review.
+
 ## v1.7.0-alpha — Listening refactor (16/12/2026)
 
 - Start directly in Repeat, replay freely and keep revealed transcripts open on retries. Remove typing from practice and preserve dictation history.

@@ -1,6 +1,10 @@
 import { useState, useCallback } from "react";
 import type { Practice, Segment } from "@/lib/listening";
-import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
+import {
+  playbackRange,
+  useSegmentPlayer,
+  type Player,
+} from "./useSegmentPlayer";
 import { api, card, row } from "./shared";
 import styles from "./Practice.module.css";
 import RepeatStep from "./RepeatStep";
@@ -31,7 +35,8 @@ export default function PracticeView({
   const [start] = useState(Date.now),
     [seconds, setSeconds] = useState(0);
   const piece = pieces[index],
-    player = useSegmentPlayer(session.id, piece);
+    player = useSegmentPlayer(session.id, pieces, index);
+  const navigatingDisabled = busy || (!player.ready && !player.error);
   const count = useCallback(() => {
     if (stage !== "summary")
       setCounts((c) => ({ ...c, [stage]: c[stage] + 1 }));
@@ -47,6 +52,11 @@ export default function PracticeView({
       setStage("summary");
       return;
     }
+    if (to !== null) {
+      // Start inside the tap gesture, before the network round trip.
+      setIndex(to);
+      if (player.ready) void player.play(...playbackRange(pieces, to));
+    }
     setBusy(true);
     try {
       await api(
@@ -55,10 +65,12 @@ export default function PracticeView({
         to === null ? { status: "completed" } : { currentIndex: to },
       );
       if (to === null) return close();
-      setIndex(to);
-      setStage("repeat");
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        to === null
+          ? (e as Error).message
+          : "Could not save your position. You can keep practicing.",
+      );
     } finally {
       setBusy(false);
     }
@@ -80,7 +92,7 @@ export default function PracticeView({
         <>
           <h2>Session summary</h2>
           <p>
-            {pieces.length} sentences ·{counts.repeat} repeat attempts
+            {pieces.length} sentences · {counts.repeat} repeat attempts
           </p>
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
@@ -115,14 +127,14 @@ export default function PracticeView({
             <div style={row}>
               <button
                 className="ui-button"
-                disabled={busy || !index}
+                disabled={navigatingDisabled || !index}
                 onClick={() => move(index - 1)}
               >
                 Prev
               </button>
               <button
                 className="ui-button"
-                disabled={busy}
+                disabled={navigatingDisabled}
                 onClick={() => move(index + 1)}
               >
                 Next
@@ -148,6 +160,7 @@ export default function PracticeView({
           )}
           <RepeatStep
             key={piece.id}
+            busy={navigatingDisabled}
             {...{ piece, player, fix, count }}
             visible={revealed.has(piece.id)}
             reveal={() =>
