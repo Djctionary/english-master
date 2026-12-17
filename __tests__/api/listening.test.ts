@@ -171,3 +171,29 @@ it("keeps speaker timings on resume, analyzes privately and saves only on reques
   expect(fixed.words).toBeUndefined();
   expect((await call(p + "/review", "POST")).status).toBe(409);
 });
+
+it("deletes only owned sessions and cascades to their practice history", async () => {
+  const created = await store.create(1, "Sample", Buffer.from("a"), "audio/mpeg", [
+    { text: "Wait", startMs: 0, endMs: 500 },
+  ]);
+  const id = created.segments[0].id;
+  const path = "sessions/" + created.session.id;
+  await store.attempt(1, id, "Wait");
+  await store.attempt(1, id, "Wait", 1);
+  userId = 2;
+  try {
+    expect((await call(path, "DELETE")).status).toBe(404);
+  } finally {
+    userId = 1;
+  }
+  expect((await call(path, "DELETE")).status).toBe(200);
+  expect((await call(path)).status).toBe(404);
+  for (const table of ["repeat_attempts", "dictation_attempts"])
+    expect(db.prepare(`SELECT id FROM ${table} WHERE segment_id=?`).get(id)).toBeUndefined();
+  expect(db.prepare("SELECT id FROM listening_segments WHERE id=?").get(id)).toBeUndefined();
+  const other = await store.create(1, "Done", Buffer.from("a"), "audio/mpeg", [
+    { text: "Stop", startMs: 0, endMs: 500 },
+  ]);
+  await store.update(1, other.session.id, null);
+  expect((await call("sessions/" + other.session.id, "DELETE")).status).toBe(200);
+});

@@ -121,6 +121,8 @@ async function handle(
         201,
       );
     }
+    if (id && !action && method === "DELETE")
+      return found(await store.remove(user, id));
     if (id && !action && method === "GET")
       return found(await store.get(user, id));
     if (id && !action && method === "PATCH") {
@@ -234,4 +236,4 @@ async function handle(
   }
   return found(null);
 }
-export { handle as GET, handle as POST, handle as PATCH };
+export { handle as GET, handle as POST, handle as PATCH, handle as DELETE };

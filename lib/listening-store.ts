@@ -130,6 +130,15 @@ export class ListeningStore {
       segments,
     };
   }
+  async remove(user: number, id: string) {
+    // Foreign keys cascade to the segments and their attempts.
+    const [deleted] = await this.rows<{ id: string }>(
+      "DELETE FROM listening_sessions WHERE id=? AND user_id=? RETURNING id",
+      id,
+      user,
+    );
+    return deleted;
+  }
   list(user: number) {
     return this.rows<Summary>(
       `SELECT id,title,status,created_at AS "createdAt",

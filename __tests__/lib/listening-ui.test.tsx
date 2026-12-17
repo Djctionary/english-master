@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import SessionList from "@/components/listening/SessionList";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { it, expect, vi, afterEach } from "vitest";
 import PracticeView from "@/components/listening/PracticeView";
@@ -115,4 +116,22 @@ it("pads within gaps and preserves overlaps", () => {
   expect(playbackRange(pieces, 1)).toEqual([550, 1140]);
   expect(playbackRange(pieces, 2)).toEqual([1100, 1550]);
   expect(playbackRange(pieces, 3)).toEqual([1500, 1950]);
+});
+
+it("keeps a session on cancel and removes it after confirmed deletion", async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json([{ id: "clip", title: "BBC", status: "completed",
+      createdAt: "2026-12-17", segmentCount: 3 }]))
+    .mockResolvedValueOnce(Response.json({ id: "clip" }));
+  vi.stubGlobal("fetch", fetch);
+  render(<SessionList open={vi.fn()} />);
+  const button = await screen.findByRole("button", { name: "Delete BBC" });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(button);
+  fireEvent.click(screen.getByText("Delete session"));
+  await screen.findByText("Your clips will appear here.");
+  expect(fetch).toHaveBeenLastCalledWith("/api/listening/sessions/clip",
+    expect.objectContaining({ method: "DELETE" }));
 });

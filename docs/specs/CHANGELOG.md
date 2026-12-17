@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.7.2-alpha — Session history (17/12/2026)
+
+- Delete active or completed Listening sessions after confirmation. Keep saved Review cards.
+
 ## v1.7.1-alpha — Listening interaction (17/12/2026)
 
 - Play the destination sentence when navigating. Allow up to 250 ms before and 150 ms after a sentence within adjacent gaps. Keep selected phrase boundaries exact.
