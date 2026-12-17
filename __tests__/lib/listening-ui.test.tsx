@@ -4,7 +4,10 @@ import { it, expect, vi, afterEach } from "vitest";
 import PracticeView from "@/components/listening/PracticeView";
 import { microphoneError } from "@/components/listening/useRecorder";
 const play = vi.hoisted(() => vi.fn());
-vi.mock("@/components/listening/useSegmentPlayer", () => ({
+vi.mock("@/components/listening/useSegmentPlayer", async (original) => ({
+  ...(await original<
+    typeof import("@/components/listening/useSegmentPlayer")
+  >()),
   useSegmentPlayer: () => ({ play, ready: true, stop: vi.fn() }),
 }));
 afterEach(() => {
@@ -71,7 +74,45 @@ it("allows replay, explicit analysis, original phrase playback and per-sentence 
   await screen.findByText("Saved to Review");
   tap("Next");
   await screen.findByText("Show transcript");
+  expect(play).toHaveBeenLastCalledWith(700, 1650);
   expect(screen.queryByText("Sure!")).toBeNull();
   tap("Prev");
   await screen.findByText("Wait");
+  expect(play).toHaveBeenLastCalledWith(0, 800);
+});
+
+import { wordDiff } from "@/lib/word-diff";
+import { allWordsMatch } from "@/components/listening/RepeatStep";
+import { playbackRange } from "@/components/listening/useSegmentPlayer";
+const isExactMatch = (a: string, b: string) =>
+  allWordsMatch(wordDiff(a, b).ops);
+it("only rewards a non-empty word-for-word match", () => {
+  expect(isExactMatch("We're ready!", "we’re READY")).toBe(true);
+  for (const s of [
+    "we're",
+    "we're ready now",
+    "we're nearly ready",
+    "ready we're",
+    "we are ready",
+  ])
+    expect(isExactMatch("We're ready!", s)).toBe(false);
+  expect(isExactMatch("...", "")).toBe(false);
+});
+it("pads within gaps and preserves overlaps", () => {
+  const pieces = [
+    [0, 400],
+    [800, 1100],
+    [1140, 1550],
+    [1500, 1800],
+  ].map(([startMs, endMs], idx) => ({
+    startMs,
+    endMs,
+    idx,
+    text: "a",
+    id: String(idx),
+  }));
+  expect(playbackRange(pieces, 0)).toEqual([0, 550]);
+  expect(playbackRange(pieces, 1)).toEqual([550, 1140]);
+  expect(playbackRange(pieces, 2)).toEqual([1100, 1550]);
+  expect(playbackRange(pieces, 3)).toEqual([1500, 1950]);
 });

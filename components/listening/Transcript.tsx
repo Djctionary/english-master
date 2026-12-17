@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { AnalysisResult } from "@/lib/types";
 import type { Segment } from "@/lib/listening";
 import { api, row, stack } from "./shared";
+import SentenceBreakdown from "@/components/SentenceBreakdown";
 import styles from "./Practice.module.css";
 
 export default function Transcript({
@@ -25,9 +26,14 @@ export default function Transcript({
     setError("");
     try {
       const path = "segments/" + piece.id + "/" + action;
-      if (action === "analyze")
-        setAnalysis(await api<AnalysisResult>(path, "POST"));
-      else {
+      if (action === "analyze") {
+        const data = await api<AnalysisResult & { inReview?: boolean }>(
+          path,
+          "POST",
+        );
+        setAnalysis(data);
+        setSaved(!!data.inReview);
+      } else {
         await api(path, "POST");
         setSaved(true);
       }
@@ -81,53 +87,28 @@ export default function Transcript({
         <p className={styles.transcript}>{piece.text}</p>
       )}
       {analysis ? (
-        <details open>
-          <summary>Sentence analysis</summary>
-          <div style={stack}>
-            <p>{analysis.paraphrase}</p>
-            {analysis.sentenceSkeleton && (
-              <div>
-                <strong>{analysis.sentenceSkeleton.core}</strong>
-                {analysis.sentenceSkeleton.layers.map((l, i) => (
-                  <p key={i}>
-                    {l.label} · {l.added} — {l.explanation}
-                  </p>
-                ))}
-              </div>
-            )}
-            {analysis.vocabulary.map((v, i) => (
-              <div key={i}>
-                <strong>{v.word}</strong> {v.phonetic} · {v.partOfSpeech}
-                <p>{v.definition}</p>
-                <small>
-                  {v.usageNote} {v.exampleSentence}
-                </small>
-              </div>
-            ))}
-            <details>
-              <summary>Grammar and phrases</summary>
-              {[...analysis.clauses, ...analysis.components].map((c, i) => (
-                <p key={i}>
-                  <strong>{c.text}</strong> · {c.role}
-                </p>
-              ))}
-              {analysis.grammarNotes.map((n, i) => (
-                <p key={i}>{n}</p>
-              ))}
-            </details>
+        <div style={stack}>
+          <div style={{ ...row, justifyContent: "space-between" }}>
+            <strong>Sentence analysis</strong>
             <button
-              className="btn-secondary"
+              className="ui-button"
               disabled={pending || saved}
               onClick={() => request("review")}
             >
-              {saved
-                ? "Saved to Review"
-                : pending
-                  ? "Saving…"
-                  : "Save to Review"}
+              <span aria-hidden="true" style={{ fontSize: "1.3rem" }}>
+                {saved ? "★" : "☆"}
+              </span>{" "}
+              <span>
+                {saved
+                  ? "Saved to Review"
+                  : pending
+                    ? "Saving…"
+                    : "Save to Review"}
+              </span>
             </button>
           </div>
-        </details>
+          <SentenceBreakdown analysis={analysis} />
+        </div>
       ) : (
         <button
           className="btn-secondary"

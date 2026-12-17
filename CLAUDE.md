@@ -2,7 +2,7 @@
 
 English learning app: GPT-6 Luna sentence analysis + ElevenLabs TTS and listening practice + SM-2 spaced repetition review.
 
-**Current version: v1.7.0-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
+**Current version: v1.7.1-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
 
 ## Tech Stack
 
