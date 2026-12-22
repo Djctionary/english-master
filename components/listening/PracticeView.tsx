@@ -2,7 +2,6 @@ import { useState, useCallback } from "react";
 import type { Practice, Segment } from "@/lib/listening";
 import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
 import { api, card, row } from "./shared";
-import DictationStep from "./DictationStep";
 import RepeatStep from "./RepeatStep";
 import ConfirmDialog from "@/components/ConfirmDialog";
 export type StepProps = {
@@ -10,7 +9,7 @@ export type StepProps = {
   player: Player;
   fix: (piece: Segment) => void;
   next: () => void;
-  count: () => void;
+  count: (passed?: Segment) => void;
 };
 export default function PracticeView({
   initial,
@@ -22,9 +21,7 @@ export default function PracticeView({
   const { session } = initial;
   const [pieces, setPieces] = useState(initial.segments),
     [index, setIndex] = useState(session.currentIndex);
-  const [stage, setStage] = useState<"dictation" | "repeat" | "summary">(
-    "dictation",
-  );
+  const [stage, setStage] = useState<"repeat" | "summary">("repeat");
   const [counts, setCounts] = useState(initial.attemptCounts),
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false),
@@ -33,13 +30,18 @@ export default function PracticeView({
     [seconds, setSeconds] = useState(0);
   const piece = pieces[index],
     player = useSegmentPlayer(session.id, piece);
-  const count = useCallback(() => {
-    if (stage !== "summary")
-      setCounts((c) => ({ ...c, [stage]: c[stage] + 1 }));
-  }, [stage]);
-  function fix(updated: Segment) {
+  const fix = useCallback((updated: Segment) => {
     setPieces((list) => list.map((p) => (p.id === updated.id ? updated : p)));
-  }
+  }, []);
+  const count = useCallback(
+    (passed?: Segment) => {
+      setCounts((c) => ({ repeat: c.repeat + 1 }));
+      if (passed) fix(passed);
+    },
+    [fix],
+  );
+  const passedCount = pieces.filter((p) => p.passedText).length,
+    rate = pieces.length ? Math.round((passedCount / pieces.length) * 100) : 0;
   async function move(to: number | null) {
     player.stop();
     setError("");
@@ -57,7 +59,7 @@ export default function PracticeView({
       );
       if (to === null) return close();
       setIndex(to);
-      setStage("dictation");
+      setStage("repeat");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -77,7 +79,7 @@ export default function PracticeView({
         <>
           <h2>Session summary</h2>
           <p>
-            {pieces.length} sentences · {counts.dictation} dictation attempts ·{" "}
+            {passedCount} / {pieces.length} sentences passed · {rate}% ·{" "}
             {counts.repeat} repeat attempts
           </p>
           <p>
@@ -91,7 +93,7 @@ export default function PracticeView({
             <button
               className="btn-secondary"
               disabled={busy}
-              onClick={() => setStage("dictation")}
+              onClick={() => setStage("repeat")}
             >
               Back
             </button>
@@ -127,6 +129,9 @@ export default function PracticeView({
               </button>
             </div>
           </div>
+          <p className="pg-muted" aria-live="polite">
+            Passed {passedCount} / {pieces.length} · {rate}%
+          </p>
           <div
             className="pg-progress"
             role="progressbar"
@@ -138,19 +143,11 @@ export default function PracticeView({
             <span style={{ width: ((index + 1) / pieces.length) * 100 + "%" }} />
           </div>
           {player.error && <p role="alert" className="pg-alert">{player.error}</p>}
-          {stage === "dictation" ? (
-            <DictationStep
-              key={piece.id}
-              {...{ piece, player, fix, count }}
-              next={() => setStage("repeat")}
-            />
-          ) : (
-            <RepeatStep
-              key={piece.id}
-              {...{ piece, player, fix, count }}
-              next={() => move(index + 1)}
-            />
-          )}
+          <RepeatStep
+            key={piece.id}
+            {...{ piece, player, fix, count }}
+            next={() => move(index + 1)}
+          />
         </>
       )}
       <ConfirmDialog

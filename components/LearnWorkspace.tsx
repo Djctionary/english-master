@@ -4,44 +4,16 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import {
   SentenceRecord,
   SentenceTag,
-  AnalysisResult,
   SearchResult,
 } from "@/lib/types";
 import SentenceInput from "@/components/SentenceInput";
-import CorrectionComparison from "@/components/CorrectionComparison";
-import ColorCodedSentence from "@/components/ColorCodedSentence";
-import DetailView from "@/components/DetailView";
-import AudioPlayer from "@/components/AudioPlayer";
+import SentenceAnalysisCard, { isAnalysisResult } from "@/components/SentenceAnalysisCard";
 import SentenceLibrary from "@/components/SentenceLibrary";
 import InlineTagBadge from "@/components/InlineTagBadge";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PageNav from "@/components/PageNav";
 
 const PAGE_SIZE = 20;
-
-function isAnalysisResult(value: unknown): value is AnalysisResult {
-  if (!value || typeof value !== "object") return false;
-  const analysis = value as Partial<AnalysisResult>;
-
-  if (typeof analysis.originalSentence !== "string") return false;
-  if (typeof analysis.correctedSentence !== "string") return false;
-  if (!Array.isArray(analysis.corrections)) return false;
-  if (!Array.isArray(analysis.clauses)) return false;
-  if (!Array.isArray(analysis.components)) return false;
-  if (!Array.isArray(analysis.vocabulary)) return false;
-  if (!Array.isArray(analysis.grammarNotes)) return false;
-  if (typeof analysis.paraphrase !== "string") return false;
-  if (!analysis.structureAnalysis || typeof analysis.structureAnalysis !== "object") {
-    return false;
-  }
-
-  const structure = analysis.structureAnalysis as Partial<AnalysisResult["structureAnalysis"]>;
-  if (typeof structure.clauseConnections !== "string") return false;
-  if (typeof structure.tenseLogic !== "string") return false;
-  if (typeof structure.phraseExplanations !== "string") return false;
-
-  return true;
-}
 
 export default function LearnWorkspace() {
   const [currentAnalysis, setCurrentAnalysis] = useState<SentenceRecord | null>(null);
@@ -305,41 +277,19 @@ export default function LearnWorkspace() {
 
         {/* Analysis result */}
         {currentAnalysis && renderableAnalysis && (
-          <section className="card" style={{ overflow: "hidden" }}>
-            {renderableAnalysis.corrections.length > 0 && (
-              <div style={{ padding: "var(--space-lg)", borderBottom: "1px solid var(--color-border)" }}>
-                <CorrectionComparison
-                  originalSentence={renderableAnalysis.originalSentence}
-                  correctedSentence={renderableAnalysis.correctedSentence}
-                  corrections={renderableAnalysis.corrections}
-                />
-              </div>
-            )}
-
-            <div style={{ padding: "var(--space-lg)", borderBottom: "1px solid var(--color-border)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-md)", flexWrap: "wrap" }}>
-                <div style={{ flex: 1, lineHeight: "var(--leading-relaxed)" }}>
-                  <ColorCodedSentence
-                    components={renderableAnalysis.components}
-                    correctedSentence={renderableAnalysis.correctedSentence}
-                    vocabularyWords={renderableAnalysis.vocabulary.map((v) => v.word)}
-                  />
-                </div>
-                <InlineTagBadge
-                  currentTag={currentAnalysis.tag ?? null}
-                  existingTags={existingTags}
-                  onSaveTag={handleSaveTag}
-                  isSaving={isTagSaving}
-                />
-                <AudioPlayer
-                  key={`${currentAnalysis.id}-${currentAnalysis.audioFilename ?? "no-audio"}`}
-                  audioFilename={currentAnalysis.audioFilename}
-                />
-              </div>
-            </div>
-
-            <DetailView analysis={renderableAnalysis} />
-          </section>
+          <SentenceAnalysisCard
+            analysis={renderableAnalysis}
+            audioKey={`${currentAnalysis.id}-${currentAnalysis.audioFilename ?? "no-audio"}`}
+            audioFilename={currentAnalysis.audioFilename}
+            badge={
+              <InlineTagBadge
+                currentTag={currentAnalysis.tag ?? null}
+                existingTags={existingTags}
+                onSaveTag={handleSaveTag}
+                isSaving={isTagSaving}
+              />
+            }
+          />
         )}
 
         {/* Legacy analysis */}

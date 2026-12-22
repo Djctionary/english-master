@@ -1,3 +1,4 @@
+import { wordDiff } from "./word-diff";
 import Database from "better-sqlite3";
 import { Pool } from "pg";
 import { getDatabasePath } from "./storage-paths";
@@ -24,16 +25,25 @@ export class ListeningStore {
  CREATE TABLE IF NOT EXISTS listening_segments(
  id TEXT PRIMARY KEY,session_id TEXT NOT NULL REFERENCES listening_sessions(id) ON DELETE CASCADE,
  idx INTEGER NOT NULL,text TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL, UNIQUE(session_id,idx));
- ${["dictation", "repeat"]
-   .map(
-     (kind) => `CREATE TABLE IF NOT EXISTS ${kind}_attempts(
+ CREATE TABLE IF NOT EXISTS repeat_attempts(
  id TEXT PRIMARY KEY,segment_id TEXT NOT NULL REFERENCES listening_segments(id) ON DELETE CASCADE,
  user_id INTEGER NOT NULL REFERENCES users(id),created_at TEXT NOT NULL,
- ${kind === "dictation" ? "typed_text TEXT NOT NULL,word_accuracy REAL NOT NULL" : "stt_text TEXT NOT NULL"});`,
-   )
-   .join("\n")}`;
-    if (this.db instanceof Pool) await this.db.query(ddl);
-    else this.db.exec(ddl);
+ stt_text TEXT NOT NULL,passed INTEGER NOT NULL DEFAULT 0);`;
+    if (this.db instanceof Pool) {
+      await this.db.query(ddl);
+      await this.db.query(
+        "ALTER TABLE repeat_attempts ADD COLUMN IF NOT EXISTS passed INTEGER NOT NULL DEFAULT 0",
+      );
+    } else {
+      this.db.exec(ddl);
+      const columns = this.db
+        .prepare("PRAGMA table_info(repeat_attempts)")
+        .all() as { name: string }[];
+      if (!columns.some((c) => c.name === "passed"))
+        this.db.exec(
+          "ALTER TABLE repeat_attempts ADD COLUMN passed INTEGER NOT NULL DEFAULT 0",
+        );
+    }
   }
   private async rows<T>(sql: string, ...args: unknown[]): Promise<T[]> {
     await (this.ready ??= this.init().catch((e) => {
@@ -100,7 +110,8 @@ export class ListeningStore {
   list(user: number) {
     return this.rows<Summary>(
       `SELECT id,title,status,created_at AS "createdAt",
- CAST((SELECT count(*) FROM listening_segments WHERE session_id=l.id) AS INTEGER) AS "segmentCount"
+ CAST((SELECT count(*) FROM listening_segments WHERE session_id=l.id) AS INTEGER) AS "segmentCount",
+ CAST((SELECT count(*) FROM listening_segments s WHERE s.session_id=l.id AND EXISTS(SELECT 1 FROM repeat_attempts r WHERE r.segment_id=s.id AND r.passed=1)) AS INTEGER) AS "passedCount"
  FROM listening_sessions l WHERE user_id=? ORDER BY created_at DESC`,
       user,
     );
@@ -119,24 +130,23 @@ export class ListeningStore {
       user,
       id,
     );
-    const count = async (kind: string) =>
-      Number(
-        (
-          await this.rows<{ n: number }>(
-            `SELECT count(*) n FROM ${kind}_attempts WHERE user_id=? AND segment_id IN (SELECT id FROM listening_segments WHERE ${filter})`,
-            user,
-            user,
-            id,
-          )
-        )[0].n,
-      );
+    const passes = await this.rows<{ segment_id: string; stt_text: string }>(
+      `SELECT segment_id,stt_text FROM repeat_attempts WHERE user_id=? AND passed=1 AND segment_id IN (SELECT id FROM listening_segments WHERE ${filter}) ORDER BY created_at`,
+      user,
+      user,
+      id,
+    );
+    const passed = new Map(passes.map((p) => [p.segment_id, p.stt_text]));
+    const [{ n }] = await this.rows<{ n: number }>(
+      `SELECT count(*) n FROM repeat_attempts WHERE user_id=? AND segment_id IN (SELECT id FROM listening_segments WHERE ${filter})`,
+      user,
+      user,
+      id,
+    );
     return {
       session,
-      segments,
-      attemptCounts: {
-        dictation: await count("dictation"),
-        repeat: await count("repeat"),
-      },
+      segments: segments.map((s) => ({ ...s, passedText: passed.get(s.id) })),
+      attemptCounts: { repeat: Number(n) },
     };
   }
   async update(user: number, id: string, index: number | null) {
@@ -169,32 +179,50 @@ export class ListeningStore {
   }
   async segment(user: number, id: string, text?: string) {
     const where = `WHERE id=? AND session_id IN (${owned})`;
-    return (
-      await (text === undefined
-        ? this.rows<Segment>(
-            `SELECT ${segmentFields} FROM listening_segments ${where}`,
-            id,
-            user,
-          )
-        : this.rows<Segment>(
-            `UPDATE listening_segments SET text=? ${where} RETURNING ${segmentFields}`,
-            text,
-            id,
-            user,
-          ))
+    if (text === undefined)
+      return (
+        await this.rows<Segment>(
+          `SELECT ${segmentFields} FROM listening_segments ${where}`,
+          id,
+          user,
+        )
+      )[0];
+    const updated = (
+      await this.rows<Segment>(
+        `UPDATE listening_segments SET text=? ${where} RETURNING ${segmentFields}`,
+        text,
+        id,
+        user,
+      )
     )[0];
+    if (!updated) return;
+    // The reference changed, so judge earlier repeats against the new text.
+    const attempts = await this.rows<{ id: string; stt_text: string }>(
+      "SELECT id,stt_text FROM repeat_attempts WHERE segment_id=? AND user_id=? ORDER BY created_at",
+      id,
+      user,
+    );
+    let passedText: string | undefined;
+    for (const a of attempts) {
+      const passed = wordDiff(text, a.stt_text).perfect;
+      await this.rows(
+        "UPDATE repeat_attempts SET passed=? WHERE id=? RETURNING id",
+        passed ? 1 : 0,
+        a.id,
+      );
+      if (passed) passedText = a.stt_text;
+    }
+    return { ...updated, passedText };
   }
-  async attempt(user: number, id: string, text: string, accuracy?: number) {
-    const dict = accuracy !== undefined;
+  async attempt(user: number, id: string, text: string, passed: boolean) {
     const [row] = await this.rows<{ id: string }>(
-      `INSERT INTO ${dict ? "dictation" : "repeat"}_attempts
- (id,user_id,created_at,${dict ? "typed_text,word_accuracy" : "stt_text"},segment_id)
- SELECT ?,?,?,?,${dict ? "?," : ""}id FROM listening_segments WHERE id=? AND session_id IN (${owned}) RETURNING id`,
+      `INSERT INTO repeat_attempts(id,user_id,created_at,stt_text,passed,segment_id)
+ SELECT ?,?,?,?,?,id FROM listening_segments WHERE id=? AND session_id IN (${owned}) RETURNING id`,
       randomUUID(),
       user,
       new Date().toISOString(),
       text,
-      ...(dict ? [accuracy] : []),
+      passed ? 1 : 0,
       id,
       user,
     );

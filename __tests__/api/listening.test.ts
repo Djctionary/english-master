@@ -60,7 +60,6 @@ it("isolates sessions and removes audio without losing history", async () => {
     await call(s + "/audio"),
     await call(s, "PATCH", { status: "completed" }),
     await call(p, "PATCH", { text: "new" }),
-    await call(p + "/dictation", "POST", { typedText: "Hi" }),
     await call(p + "/repeat", "POST", upload()),
   ])
     expect(res.status).toBe(404);
@@ -70,13 +69,6 @@ it("isolates sessions and removes audio without losing history", async () => {
   );
   expect((await call(s, "PATCH", { currentIndex: 1 })).status).toBe(200);
   expect((await call(p, "PATCH", { text: "Here we go!" })).status).toBe(200);
-  const result = await (
-    await call(p + "/dictation", "POST", { typedText: "here go" })
-  ).json();
-  expect(Object.keys(result)).toEqual(["attemptId", "diff"]);
-  expect(
-    db.prepare("SELECT word_accuracy FROM dictation_attempts").pluck().get(),
-  ).toBeCloseTo(2 / 3);
   expect(
     (await call(p + "/repeat", "POST", upload("a.webm", MB + 1, "audio")))
       .status,
@@ -90,6 +82,7 @@ it("isolates sessions and removes audio without losing history", async () => {
     user_id: 1,
     created_at: expect.any(String),
     stt_text: text,
+    passed: 0,
   });
   expect((await call(s, "PATCH", { status: "completed" })).status).toBe(200);
   expect((await call(s + "/audio")).status).toBe(410);
@@ -98,6 +91,49 @@ it("isolates sessions and removes audio without losing history", async () => {
   ).toBeNull();
   expect(await (await call(s)).json()).toMatchObject({
     session: { currentIndex: 1, status: "completed" },
-    attemptCounts: { dictation: 1, repeat: 1 },
+    attemptCounts: { repeat: 1 },
   });
+});
+it("saves perfect repeats and reports the pass rate", async () => {
+  const text = "It's one. Here we go.";
+  stt.mockResolvedValueOnce({
+    text,
+    words: text.split(" ").map((text, i) => ({ text, start: i, end: i + 0.5 })),
+  });
+  const { session, segments } = await (
+    await call("sessions", "POST", upload())
+  ).json();
+  const [first, second] = segments;
+  expect(first.text).toBe("It's one.");
+  const say = async (id: string, said: string) => {
+    stt.mockResolvedValueOnce({
+      text: said,
+      words: [{ text: said, start: 0, end: 1 }],
+    });
+    return (
+      await call(
+        "segments/" + id + "/repeat",
+        "POST",
+        upload("a.webm", 10, "audio"),
+      )
+    ).json();
+  };
+  expect((await say(first.id, "it is one")).passed).toBe(true);
+  expect((await say(second.id, "here we")).passed).toBe(false);
+  const reopened = await (await call("sessions/" + session.id)).json();
+  expect(
+    reopened.segments.map((s: { passedText?: string }) => s.passedText),
+  ).toEqual(["it is one", undefined]);
+  const [summary] = await (await call("sessions")).json();
+  expect(summary).toMatchObject({
+    id: session.id,
+    segmentCount: 2,
+    passedCount: 1,
+  });
+  // Fixing the reference re-judges earlier attempts.
+  const fixed = await (
+    await call("segments/" + second.id, "PATCH", { text: "Here we" })
+  ).json();
+  expect(fixed.passedText).toBe("here we");
+  expect((await (await call("sessions")).json())[0].passedCount).toBe(2);
 });

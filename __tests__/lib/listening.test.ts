@@ -39,3 +39,28 @@ it("matches arbitrary text against itself", () =>
       wordDiff(s, s).ops.every((o) => o.type === "match"),
     ),
   ));
+it("treats contractions as matches, shown as minor", () => {
+  const cases: [string, string][] = [
+    ["It's really nice.", "it is really nice"],
+    ["I have a dog", "I've a dog"],
+    ["I do not know", "I don't know"],
+    ["We'll go", "we will go"],
+  ];
+  for (const [ref, said] of cases) {
+    const result = wordDiff(ref, said);
+    expect(result.perfect).toBe(true);
+    expect(result.accuracy).toBe(1);
+    expect(result.ops.some((o) => o.type === "minor")).toBe(true);
+  }
+  expect(wordDiff("It's fine", "it is fine").ops[0]).toEqual({
+    type: "minor",
+    ref: "It's",
+    hyp: "it is",
+  });
+});
+it("keeps possessives and real errors as errors", () => {
+  expect(wordDiff("John's dog", "Johns dog").perfect).toBe(false);
+  expect(wordDiff("It's fine", "it fine").perfect).toBe(false);
+  expect(wordDiff("", "hello").perfect).toBe(false);
+  expect(wordDiff("Hello, WORLD.", "hello world").perfect).toBe(true);
+});

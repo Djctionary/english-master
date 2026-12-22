@@ -39,7 +39,7 @@ export default function UploadCard({ open }: { open: (p: Practice) => void }) {
             "POST",
             form,
           );
-          open({ ...result, attemptCounts: { dictation: 0, repeat: 0 } });
+          open({ ...result, attemptCounts: { repeat: 0 } });
         } catch (e) {
           setError((e as Error).message);
         } finally {
@@ -50,7 +50,7 @@ export default function UploadCard({ open }: { open: (p: Practice) => void }) {
       <div>
         <h2>Practice with a clip</h2>
         <p className={styles.hint}>
-          Type what you hear, then repeat each sentence.
+          Listen to each sentence once, then repeat it from memory.
         </p>
       </div>
       <input

@@ -2,7 +2,7 @@
 
 English learning app: GPT-6 Luna sentence analysis + ElevenLabs TTS and listening practice + SM-2 spaced repetition review.
 
-**Current version: v1.6.1-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
+**Current version: v1.7-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
 
 ## Tech Stack
 
@@ -17,7 +17,7 @@ app/api/speaking/ — themes, question audio, private drill history and attempts
 lib/speaking/    — static questions, types and local preview helpers
 lib/speaking-store.ts — independent SQLite/Postgres drills, attempts and shared question audio cache
 lib/speaking-feedback.ts — structured OpenAI feedback
-app/listening/   — dictation and repeat with components/listening/
+app/listening/   — listen once and repeat with components/listening/
 app/api/listening/ — private sessions, clip playback, corrections and attempts
 lib/listening-store.ts — independent SQLite/Postgres listening tables, with elevenlabs-stt.ts, segment.ts and word-diff.ts
 app/learn/       — learning page

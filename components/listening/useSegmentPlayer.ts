@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Segment } from "@/lib/listening";
+// Padding around each sentence, in milliseconds.
+const LEAD_MS = 100,
+  TAIL_MS = 50;
 export function useSegmentPlayer(id: string, piece: Segment) {
   const player = useRef<HTMLAudioElement | null>(null);
   const [ready, setReady] = useState(false),
@@ -41,7 +44,7 @@ export function useSegmentPlayer(id: string, piece: Segment) {
   useEffect(() => {
     const audio = player.current!;
     const timer = setInterval(() => {
-      if (!audio.paused && audio.currentTime * 1000 >= piece.endMs + 150)
+      if (!audio.paused && audio.currentTime * 1000 >= piece.endMs + TAIL_MS)
         audio.pause();
     }, 25);
     return () => {
@@ -57,7 +60,7 @@ export function useSegmentPlayer(id: string, piece: Segment) {
     setPlaying(true);
     setError("");
     try {
-      const from = Math.max(0, piece.startMs - 150) / 1000;
+      const from = Math.max(0, piece.startMs - LEAD_MS) / 1000;
       audio.currentTime = from;
       await audio.play();
       // Playback can start and stop at once without any error, for example

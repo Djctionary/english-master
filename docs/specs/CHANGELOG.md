@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7-alpha — Listening refinements (22/12/2026)
+
+- Listening is repeat only. Dictation is removed, and so is its API route. Old dictation rows stay in existing databases and are unused.
+- A sentence passes when the repeat has no missing, extra or replaced words. Perfect repeats are saved, so a reopened session shows those sentences as passed. Anything less is not saved as a pass.
+- The pass rate shows live in the session, in the summary, and in session history, with passed over total sentences.
+- Contractions count as correct (it's and it is, I've and I have, don't and do not). They show in yellow as a note, not as an error. Possessives such as John's are not expanded.
+- After a repeat result, Analyze sentence runs the same analysis as Learn and shows it in the same layout. The sentence is saved to the Learn library.
+- Playback padding is 100 ms before and 50 ms after each sentence.
+- Phone layout: the page nav wraps so every link is visible, and Speaking themes show in two columns.
+- Fixing a reference re-judges earlier repeats against the new text.
+- Existing databases get a passed column on repeat attempts through a startup migration. Older repeat attempts count as not passed.
+
 ## v1.6.1-alpha — Practice UI polish (15/12/2026)
 
 - Added a shared `PageNav` component for Learn, Review, Listening and Speaking, replacing four copied nav blocks.

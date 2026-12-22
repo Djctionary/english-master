@@ -21,8 +21,10 @@ export default function SessionList({ open }: { open: (p: Practice) => void }) {
             <strong>{s.title}</strong>
             <br />
             <small>
-              {new Date(s.createdAt).toLocaleDateString()} · {s.segmentCount}{" "}
-              sentences
+              {new Date(s.createdAt).toLocaleDateString()} · {s.passedCount} /{" "}
+              {s.segmentCount} passed
+              {s.segmentCount > 0 &&
+                " · " + Math.round((s.passedCount / s.segmentCount) * 100) + "%"}
             </small>
             {" "}
             <span className="pg-badge" data-status={s.status}>{s.status}</span>
