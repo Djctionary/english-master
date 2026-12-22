@@ -5,6 +5,22 @@ import { GET } from "@/app/api/listening/[...path]/route";
 import { transcribe } from "@/lib/elevenlabs-stt";
 import { MB } from "@/lib/listening";
 let userId = 1;
+vi.mock("@/lib/openai", () => ({
+  generateAudio: vi.fn(async () => ({
+    filename: "a.mp3",
+    data: Buffer.from("audio"),
+  })),
+  analyzeSentence: vi.fn(async () => ({ correctedSentence: "Hello!" })),
+}));
+vi.mock("@/lib/sentence-store", () => ({
+  initDatabase: vi.fn(),
+  getUserVoiceId: vi.fn(),
+  findSentenceByText: vi.fn(),
+  insertSentence: vi.fn(async () => ({ id: 7 })),
+}));
+vi.mock("@/lib/listening-segmentation", async () => ({
+  segmentClip: (await import("@/lib/segment")).segment,
+}));
 vi.mock("@/lib/auth", () => ({ getAuthFromCookie: () => ({ userId }) }));
 vi.mock("@/lib/elevenlabs-stt", () => ({ transcribe: vi.fn() }));
 vi.mock("@/lib/listening-store", async (original) => ({
@@ -60,6 +76,7 @@ it("isolates sessions and removes audio without losing history", async () => {
     await call(s + "/audio"),
     await call(s, "PATCH", { status: "completed" }),
     await call(p, "PATCH", { text: "new" }),
+    await call(p + "/dictation", "POST", { typedText: "Hi" }),
     await call(p + "/repeat", "POST", upload()),
   ])
     expect(res.status).toBe(404);
@@ -69,6 +86,13 @@ it("isolates sessions and removes audio without losing history", async () => {
   );
   expect((await call(s, "PATCH", { currentIndex: 1 })).status).toBe(200);
   expect((await call(p, "PATCH", { text: "Here we go!" })).status).toBe(200);
+  const result = await (
+    await call(p + "/dictation", "POST", { typedText: "here go" })
+  ).json();
+  expect(Object.keys(result)).toEqual(["attemptId", "diff"]);
+  expect(
+    db.prepare("SELECT word_accuracy FROM dictation_attempts").pluck().get(),
+  ).toBeCloseTo(2 / 3);
   expect(
     (await call(p + "/repeat", "POST", upload("a.webm", MB + 1, "audio")))
       .status,
@@ -82,7 +106,6 @@ it("isolates sessions and removes audio without losing history", async () => {
     user_id: 1,
     created_at: expect.any(String),
     stt_text: text,
-    passed: 0,
   });
   expect((await call(s, "PATCH", { status: "completed" })).status).toBe(200);
   expect((await call(s + "/audio")).status).toBe(410);
@@ -91,49 +114,86 @@ it("isolates sessions and removes audio without losing history", async () => {
   ).toBeNull();
   expect(await (await call(s)).json()).toMatchObject({
     session: { currentIndex: 1, status: "completed" },
-    attemptCounts: { repeat: 1 },
+    attemptCounts: { dictation: 1, repeat: 1 },
   });
 });
-it("saves perfect repeats and reports the pass rate", async () => {
-  const text = "It's one. Here we go.";
-  stt.mockResolvedValueOnce({
-    text,
-    words: text.split(" ").map((text, i) => ({ text, start: i, end: i + 0.5 })),
-  });
+
+it("keeps speaker timings on resume, analyzes privately and saves only on request", async () => {
+  const { analyzeSentence, generateAudio } = await import("@/lib/openai");
+  const { findSentenceByText, insertSentence } =
+    await import("@/lib/sentence-store");
+  const words = [{ text: "Hey!", start: 0, end: 0.7, speaker: "A" }];
+  stt.mockResolvedValue({ text: "Hey!", words });
   const { session, segments } = await (
     await call("sessions", "POST", upload())
   ).json();
-  const [first, second] = segments;
-  expect(first.text).toBe("It's one.");
-  const say = async (id: string, said: string) => {
-    stt.mockResolvedValueOnce({
-      text: said,
-      words: [{ text: said, start: 0, end: 1 }],
-    });
-    return (
-      await call(
-        "segments/" + id + "/repeat",
-        "POST",
-        upload("a.webm", 10, "audio"),
-      )
-    ).json();
-  };
-  expect((await say(first.id, "it is one")).passed).toBe(true);
-  expect((await say(second.id, "here we")).passed).toBe(false);
-  const reopened = await (await call("sessions/" + session.id)).json();
-  expect(
-    reopened.segments.map((s: { passedText?: string }) => s.passedText),
-  ).toEqual(["it is one", undefined]);
-  const [summary] = await (await call("sessions")).json();
-  expect(summary).toMatchObject({
-    id: session.id,
-    segmentCount: 2,
-    passedCount: 1,
+  expect(stt).toHaveBeenLastCalledWith(expect.any(Buffer), "audio/mpeg", true);
+  expect((await store.get(1, session.id))?.segments[0].words).toEqual(words);
+  const p = "segments/" + segments[0].id;
+  userId = 2;
+  expect((await call(p + "/analyze", "POST")).status).toBe(404);
+  expect((await call(p + "/review", "POST")).status).toBe(404);
+  userId = 1;
+  expect((await call(p + "/review", "POST")).status).toBe(409);
+  for (let i = 0; i < 2; i++) {
+    const data = await (await call(p + "/analyze", "POST")).json();
+    expect(data.inReview).toBe(false);
+    expect(data.correctedSentence).toBe("Hey!");
+  }
+  expect(analyzeSentence).toHaveBeenCalledTimes(1);
+  expect(generateAudio).not.toHaveBeenCalled();
+  vi.mocked(generateAudio).mockRejectedValueOnce(Error("offline"));
+  expect((await call(p + "/review", "POST")).status).toBe(502);
+  expect(insertSentence).not.toHaveBeenCalled();
+  expect((await call(p + "/review", "POST")).status).toBe(200);
+  expect(insertSentence).toHaveBeenCalledWith(
+    expect.objectContaining({ sentence: "Hey!", audioFilename: "a.mp3" }),
+    1,
+    Buffer.from("audio"),
+  );
+  vi.mocked(findSentenceByText).mockResolvedValueOnce({
+    id: 7,
+    audioFilename: "a.mp3",
+  } as Awaited<ReturnType<typeof findSentenceByText>>);
+  expect((await call(p + "/review", "POST")).status).toBe(200);
+  expect(insertSentence).toHaveBeenCalledTimes(1);
+  vi.mocked(findSentenceByText).mockResolvedValueOnce({
+    id: 7,
+    audioFilename: "a.mp3",
+    analysis: { paraphrase: "Existing card" },
+  } as Awaited<ReturnType<typeof findSentenceByText>>);
+  expect(await (await call(p + "/analyze", "POST")).json()).toMatchObject({
+    inReview: true,
+    paraphrase: "Existing card",
   });
-  // Fixing the reference re-judges earlier attempts.
-  const fixed = await (
-    await call("segments/" + second.id, "PATCH", { text: "Here we" })
-  ).json();
-  expect(fixed.passedText).toBe("here we");
-  expect((await (await call("sessions")).json())[0].passedCount).toBe(2);
+  expect(analyzeSentence).toHaveBeenCalledTimes(1);
+  const fixed = await (await call(p, "PATCH", { text: "Hi!" })).json();
+  expect(fixed.words).toBeUndefined();
+  expect((await call(p + "/review", "POST")).status).toBe(409);
+});
+
+it("deletes only owned sessions and cascades to their practice history", async () => {
+  const created = await store.create(1, "Sample", Buffer.from("a"), "audio/mpeg", [
+    { text: "Wait", startMs: 0, endMs: 500 },
+  ]);
+  const id = created.segments[0].id;
+  const path = "sessions/" + created.session.id;
+  await store.attempt(1, id, "Wait");
+  await store.attempt(1, id, "Wait", 1);
+  userId = 2;
+  try {
+    expect((await call(path, "DELETE")).status).toBe(404);
+  } finally {
+    userId = 1;
+  }
+  expect((await call(path, "DELETE")).status).toBe(200);
+  expect((await call(path)).status).toBe(404);
+  for (const table of ["repeat_attempts", "dictation_attempts"])
+    expect(db.prepare(`SELECT id FROM ${table} WHERE segment_id=?`).get(id)).toBeUndefined();
+  expect(db.prepare("SELECT id FROM listening_segments WHERE id=?").get(id)).toBeUndefined();
+  const other = await store.create(1, "Done", Buffer.from("a"), "audio/mpeg", [
+    { text: "Stop", startMs: 0, endMs: 500 },
+  ]);
+  await store.update(1, other.session.id, null);
+  expect((await call("sessions/" + other.session.id, "DELETE")).status).toBe(200);
 });

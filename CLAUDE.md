@@ -2,7 +2,7 @@
 
 English learning app: GPT-6 Luna sentence analysis + ElevenLabs TTS and listening practice + SM-2 spaced repetition review.
 
-**Current version: v1.7-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
+**Current version: v1.7.2-alpha** | [Changelog](docs/specs/CHANGELOG.md) | [Backlog](docs/specs/BACKLOG.md)
 
 ## Tech Stack
 
@@ -17,7 +17,7 @@ app/api/speaking/ — themes, question audio, private drill history and attempts
 lib/speaking/    — static questions, types and local preview helpers
 lib/speaking-store.ts — independent SQLite/Postgres drills, attempts and shared question audio cache
 lib/speaking-feedback.ts — structured OpenAI feedback
-app/listening/   — listen once and repeat with components/listening/
+app/listening/   — repeat and transcript analysis with components/listening/
 app/api/listening/ — private sessions, clip playback, corrections and attempts
 lib/listening-store.ts — independent SQLite/Postgres listening tables, with elevenlabs-stt.ts, segment.ts and word-diff.ts
 app/learn/       — learning page
@@ -51,7 +51,7 @@ npm run test     # Vitest
 
 ## Env Vars
 
-`OPENAI_API_KEY` (required) · `ELEVENLABS_API_KEY` (required for TTS and listening) · `ELEVENLABS_STT_MODEL` (default `scribe_v2`) · `SPEAKING_MODEL` (default `gpt-4.1-mini`) · `ANALYSIS_MODEL` (default `gpt-6-luna`) · `OPENAI_BASE_URL` (optional) · `JWT_SECRET` (recommended for prod) · `DATABASE_URL` (pg, optional) · `DATASTORE_PROVIDER` (optional)
+`OPENAI_API_KEY` (required) · `ELEVENLABS_API_KEY` (required for TTS and listening) · `ELEVENLABS_STT_MODEL` (default `scribe_v2`) · `SPEAKING_MODEL` (default `gpt-4.1-mini`) · `SEGMENTATION_MODEL` (defaults to analysis model) · `ANALYSIS_MODEL` (default `gpt-6-luna`) · `OPENAI_BASE_URL` (optional) · `JWT_SECRET` (recommended for prod) · `DATABASE_URL` (pg, optional) · `DATASTORE_PROVIDER` (optional)
 
 For local Listening development without an ElevenLabs key, set `LOCAL_STT_PYTHON` in `.env.local` to a Python executable with faster-whisper, CUDA and a cached large-v3 model. Set `LOCAL_STT_LIBRARIES` if CUDA needs a custom library path. The development fallback pipes audio to `scripts/local-stt.py` in memory. Production always uses ElevenLabs.
 

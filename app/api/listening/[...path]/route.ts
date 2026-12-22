@@ -2,7 +2,15 @@ import { getAuthFromCookie } from "@/lib/auth";
 import { listeningStore } from "@/lib/listening-store";
 import { audioMime, MB } from "@/lib/listening";
 import { transcribe } from "@/lib/elevenlabs-stt";
-import { segment } from "@/lib/segment";
+import { segmentClip } from "@/lib/listening-segmentation";
+import { analyzeSentence, generateAudio } from "@/lib/openai";
+import {
+  findSentenceByText,
+  getUserVoiceId,
+  updateSentenceAnalysis,
+  initDatabase,
+  insertSentence,
+} from "@/lib/sentence-store";
 import { wordDiff } from "@/lib/word-diff";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -37,7 +45,7 @@ async function speech(req: Request, repeat: boolean) {
     return error("Unsupported audio format.");
   const data = Buffer.from(await file.arrayBuffer());
   try {
-    const transcript = await transcribe(data, mime);
+    const transcript = await transcribe(data, mime, !repeat);
     if (!transcript.words.length)
       return error("No speech found. Try another recording.", 422);
     return {
@@ -108,11 +116,13 @@ async function handle(
           result.title,
           result.data,
           result.mime,
-          segment(result.transcript.words),
+          await segmentClip(result.transcript.words),
         ),
         201,
       );
     }
+    if (id && !action && method === "DELETE")
+      return found(await store.remove(user, id));
     if (id && !action && method === "GET")
       return found(await store.get(user, id));
     if (id && !action && method === "PATCH") {
@@ -145,15 +155,85 @@ async function handle(
         return error("Enter a reference up to 4000 characters.");
       return found(await store.segment(user, id, body.text.trim()));
     }
+    if (method === "POST" && action === "analyze") {
+      const cached = await store.analysis(user, piece);
+      await initDatabase();
+      const existing = await findSentenceByText(piece.text, user);
+      const inReview = !!existing?.audioFilename;
+      if (inReview) return json({ ...existing.analysis, inReview });
+      if (cached) return json({ ...cached, inReview });
+      try {
+        const result = await analyzeSentence(piece.text, true);
+        const saved = await store.analysis(user, piece, {
+          ...result,
+          originalSentence: piece.text,
+          correctedSentence: piece.text,
+          corrections: [],
+        });
+        return saved
+          ? json({ ...saved, inReview })
+          : error("Transcript changed. Try again.", 409);
+      } catch {
+        return error("Analysis unavailable. Try again later.", 502);
+      }
+    }
+    if (method === "POST" && action === "review") {
+      const analysis = await store.analysis(user, piece);
+      if (!analysis) return error("Analyze this sentence first.", 409);
+      await initDatabase();
+      const existing = await findSentenceByText(piece.text, user);
+      if (existing?.audioFilename) return json({ id: existing.id });
+      // The Review queue excludes rows without audio. Only synthesize on explicit save.
+      const correctedSentence = existing?.correctedSentence ?? piece.text;
+      const voice = await getUserVoiceId(user);
+      const audio = await generateAudio(
+        correctedSentence,
+        voice ?? undefined,
+      ).catch(() => null);
+      if (!audio)
+        return error("Could not create review audio. Try saving again.", 502);
+      const audioFilename = audio.filename;
+      const saved = existing
+        ? await updateSentenceAnalysis(existing.id, {
+            correctedSentence,
+            analysis: existing.analysis,
+            audioFilename,
+            audioData: audio.data,
+          })
+        : await insertSentence(
+            {
+              sentence: piece.text,
+              correctedSentence,
+              analysis,
+              audioFilename,
+              tag: null,
+              createdAt: new Date().toISOString(),
+            },
+            user,
+            audio.data,
+          );
+      return saved
+        ? json({ id: saved.id })
+        : error("Unable to save this sentence.", 409);
+    }
+    if (method === "POST" && action === "dictation") {
+      const body = await req.json().catch(() => null);
+      if (typeof body?.typedText !== "string" || body.typedText.length > 4000)
+        return error("Invalid dictation.");
+      const { ops, accuracy } = wordDiff(piece.text, body.typedText);
+      const attemptId = await store.attempt(user, id, body.typedText, accuracy);
+      return found(attemptId && { attemptId, diff: ops });
+    }
     if (method === "POST" && action === "repeat") {
       const result = await speech(req, true);
       if (result instanceof Response) return result;
       const sttText = result.transcript.text;
-      const { ops, perfect } = wordDiff(piece.text, sttText);
-      const saved = await store.attempt(user, id, sttText, perfect);
-      return found(saved && { sttText, diff: ops, passed: perfect });
+      const saved = await store.attempt(user, id, sttText);
+      return found(
+        saved && { sttText, diff: wordDiff(piece.text, sttText).ops },
+      );
     }
   }
   return found(null);
 }
-export { handle as GET, handle as POST, handle as PATCH };
+export { handle as GET, handle as POST, handle as PATCH, handle as DELETE };

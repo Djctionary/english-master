@@ -1,7 +1,12 @@
 import { useState, useCallback } from "react";
 import type { Practice, Segment } from "@/lib/listening";
-import { useSegmentPlayer, type Player } from "./useSegmentPlayer";
+import {
+  playbackRange,
+  useSegmentPlayer,
+  type Player,
+} from "./useSegmentPlayer";
 import { api, card, row } from "./shared";
+import styles from "./Practice.module.css";
 import RepeatStep from "./RepeatStep";
 import ConfirmDialog from "@/components/ConfirmDialog";
 export type StepProps = {
@@ -9,7 +14,7 @@ export type StepProps = {
   player: Player;
   fix: (piece: Segment) => void;
   next: () => void;
-  count: (passed?: Segment) => void;
+  count: () => void;
 };
 export default function PracticeView({
   initial,
@@ -22,6 +27,7 @@ export default function PracticeView({
   const [pieces, setPieces] = useState(initial.segments),
     [index, setIndex] = useState(session.currentIndex);
   const [stage, setStage] = useState<"repeat" | "summary">("repeat");
+  const [revealed, setRevealed] = useState<Set<string>>(() => new Set());
   const [counts, setCounts] = useState(initial.attemptCounts),
     [busy, setBusy] = useState(false),
     [confirming, setConfirming] = useState(false),
@@ -29,19 +35,15 @@ export default function PracticeView({
   const [start] = useState(Date.now),
     [seconds, setSeconds] = useState(0);
   const piece = pieces[index],
-    player = useSegmentPlayer(session.id, piece);
-  const fix = useCallback((updated: Segment) => {
+    player = useSegmentPlayer(session.id, pieces, index);
+  const navigatingDisabled = busy || (!player.ready && !player.error);
+  const count = useCallback(() => {
+    if (stage !== "summary")
+      setCounts((c) => ({ ...c, [stage]: c[stage] + 1 }));
+  }, [stage]);
+  function fix(updated: Segment) {
     setPieces((list) => list.map((p) => (p.id === updated.id ? updated : p)));
-  }, []);
-  const count = useCallback(
-    (passed?: Segment) => {
-      setCounts((c) => ({ repeat: c.repeat + 1 }));
-      if (passed) fix(passed);
-    },
-    [fix],
-  );
-  const passedCount = pieces.filter((p) => p.passedText).length,
-    rate = pieces.length ? Math.round((passedCount / pieces.length) * 100) : 0;
+  }
   async function move(to: number | null) {
     player.stop();
     setError("");
@@ -49,6 +51,11 @@ export default function PracticeView({
       setSeconds(Math.round((Date.now() - start) / 1000));
       setStage("summary");
       return;
+    }
+    if (to !== null) {
+      // Start inside the tap gesture, before the network round trip.
+      setIndex(to);
+      if (player.ready) void player.play(...playbackRange(pieces, to));
     }
     setBusy(true);
     try {
@@ -58,29 +65,34 @@ export default function PracticeView({
         to === null ? { status: "completed" } : { currentIndex: to },
       );
       if (to === null) return close();
-      setIndex(to);
-      setStage("repeat");
     } catch (e) {
-      setError((e as Error).message);
+      setError(
+        to === null
+          ? (e as Error).message
+          : "Could not save your position. You can keep practicing.",
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section className="card" style={card}>
+    <section className={`card ${styles.practice}`} style={card}>
       <div style={{ ...row, justifyContent: "space-between" }}>
         <strong>{session.title}</strong>
         <button className="ui-button" onClick={close} disabled={busy}>
           All sessions
         </button>
       </div>
-      {error && <p role="alert" className="pg-alert">{error}</p>}
+      {error && (
+        <p role="alert" className="pg-alert">
+          {error}
+        </p>
+      )}
       {stage === "summary" ? (
         <>
           <h2>Session summary</h2>
           <p>
-            {passedCount} / {pieces.length} sentences passed · {rate}% ·{" "}
-            {counts.repeat} repeat attempts
+            {pieces.length} sentences · {counts.repeat} repeat attempts
           </p>
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
@@ -115,23 +127,20 @@ export default function PracticeView({
             <div style={row}>
               <button
                 className="ui-button"
-                disabled={busy || !index}
+                disabled={navigatingDisabled || !index}
                 onClick={() => move(index - 1)}
               >
                 Prev
               </button>
               <button
                 className="ui-button"
-                disabled={busy}
+                disabled={navigatingDisabled}
                 onClick={() => move(index + 1)}
               >
                 Next
               </button>
             </div>
           </div>
-          <p className="pg-muted" aria-live="polite">
-            Passed {passedCount} / {pieces.length} · {rate}%
-          </p>
           <div
             className="pg-progress"
             role="progressbar"
@@ -140,12 +149,23 @@ export default function PracticeView({
             aria-valuemax={pieces.length}
             aria-valuenow={index + 1}
           >
-            <span style={{ width: ((index + 1) / pieces.length) * 100 + "%" }} />
+            <span
+              style={{ width: ((index + 1) / pieces.length) * 100 + "%" }}
+            />
           </div>
-          {player.error && <p role="alert" className="pg-alert">{player.error}</p>}
+          {player.error && (
+            <p role="alert" className="pg-alert">
+              {player.error}
+            </p>
+          )}
           <RepeatStep
             key={piece.id}
+            busy={navigatingDisabled}
             {...{ piece, player, fix, count }}
+            visible={revealed.has(piece.id)}
+            reveal={() =>
+              setRevealed((current) => new Set(current).add(piece.id))
+            }
             next={() => move(index + 1)}
           />
         </>

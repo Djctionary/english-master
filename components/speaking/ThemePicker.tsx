@@ -44,7 +44,7 @@ export default function ThemePicker({ open }: { open: (d: Detail) => void }) {
         style={{
           ...stack,
           gridTemplateColumns:
-            "repeat(auto-fit, minmax(min(100%, 130px), 1fr))",
+            "repeat(auto-fit, minmax(min(100%, 245px), 1fr))",
           gap: "var(--space-md)",
         }}
       >
@@ -55,8 +55,8 @@ export default function ThemePicker({ open }: { open: (d: Detail) => void }) {
             style={{
               justifyContent: "space-between",
               textAlign: "left",
-              padding: "var(--space-md) var(--space-lg)",
-              fontSize: "var(--text-body)",
+              padding: "var(--space-lg)",
+              fontSize: "var(--text-subheading)",
             }}
             disabled={busy}
             onClick={() => start(t.id)}

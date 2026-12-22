@@ -1,4 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+export function microphoneError(cause: unknown) {
+  switch ((cause as { name?: string })?.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Microphone blocked. Allow microphone access in site settings and in your device’s privacy settings for this browser, then retry.";
+    case "NotFoundError":
+      return "No microphone found. Connect a microphone and try again.";
+    case "NotReadableError":
+    case "AbortError":
+      return "Cannot open the microphone. Close other recording apps and check your input device.";
+    case "NotSupportedError":
+      return "This browser cannot record a supported audio format. Update Chrome or Safari.";
+    default:
+      return "Recording failed. Check your microphone and retry.";
+  }
+}
+
 export function useRecorder({ maxMs }: { maxMs: number }) {
   const [recording, setRecording] = useState(false),
     [pending, setPending] = useState(false);
@@ -26,6 +43,16 @@ export function useRecorder({ maxMs }: { maxMs: number }) {
     [clip],
   );
   async function start() {
+    if (pending || recording) return;
+    if (!window.isSecureContext)
+      return setError("Open this page over HTTPS or localhost to record.");
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    )
+      return setError(
+        "Recording is unavailable in this browser. Open this page directly in Chrome or Safari.",
+      );
     setPending(true);
     setError("");
     let stream: MediaStream | undefined;
@@ -35,43 +62,66 @@ export function useRecorder({ maxMs }: { maxMs: number }) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      const mimeType = ["audio/webm;codecs=opus", "audio/mp4"].find((t) =>
-        MediaRecorder.isTypeSupported(t),
-      );
-      if (!mimeType) throw Error();
-      const recorder = (current.current = new MediaRecorder(stream, {
-        mimeType,
-        audioBitsPerSecond: 96000,
-      }));
+      let recorder: MediaRecorder | undefined;
+      for (const mimeType of [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "",
+      ]) {
+        if (
+          mimeType &&
+          MediaRecorder.isTypeSupported &&
+          !MediaRecorder.isTypeSupported(mimeType)
+        )
+          continue;
+        try {
+          const candidate = new MediaRecorder(stream, {
+            ...(mimeType ? { mimeType } : {}),
+            audioBitsPerSecond: 96000,
+          });
+          candidate.start();
+          recorder = candidate;
+          break;
+        } catch (e) {
+          if ((e as Error).name !== "NotSupportedError") throw e;
+        }
+      }
+      if (!recorder)
+        throw new DOMException("Recording unavailable", "NotSupportedError");
+      current.current = recorder;
+      let failed = false;
+      recorder.onerror = () => {
+        failed = true;
+        clearTimeout(timer.current);
+        recorder.stream.getTracks().forEach((t) => t.stop());
+        if (alive.current) {
+          setRecording(false);
+          setError("Recording interrupted. Check your input device and retry.");
+        }
+      };
       const parts: Blob[] = [];
       recorder.ondataavailable = (e) => parts.push(e.data);
       recorder.onstop = () => {
         clearTimeout(timer.current);
         recorder.stream.getTracks().forEach((t) => t.stop());
-        if (!alive.current) return;
+        if (!alive.current || failed) return;
         setRecording(false);
-        const blob = new Blob(parts, { type: mimeType });
+        const mimeType = parts[0]?.type || recorder.mimeType;
+        if (!/^(audio|video)\/(webm|mp4)/i.test(mimeType))
+          return setError(microphoneError({ name: "NotSupportedError" }));
+        const blob = new Blob(parts, {
+          type: mimeType.replace(/^video\//, "audio/"),
+        });
         if (blob.size) setClip({ blob, url: URL.createObjectURL(blob) });
         else setError("No recording captured. Try again.");
       };
-      recorder.start();
+
       setRecording(true);
       timer.current = setTimeout(stop, maxMs);
-    } catch (e) {
+    } catch (cause) {
       stream?.getTracks().forEach((t) => t.stop());
-      console.error("Recording failed", e);
-      const name = (e as Error).name;
-      setError(
-        !window.isSecureContext || !navigator.mediaDevices
-          ? "Recording needs HTTPS or localhost. Open the site over a secure address."
-          : name === "NotAllowedError" || name === "SecurityError"
-            ? "Microphone access is blocked. Allow it in the browser address bar or site settings, then try again."
-            : name === "NotFoundError" || name === "OverconstrainedError"
-              ? "No microphone was found. Connect one and try again."
-              : name === "NotReadableError" || name === "AbortError"
-                ? "The microphone is busy or unavailable. Close other apps using it and try again."
-                : "This browser cannot record audio. Use a current Chrome or Safari.",
-      );
+      if (alive.current) setError(microphoneError(cause));
     } finally {
       setPending(false);
     }
