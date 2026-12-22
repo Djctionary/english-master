@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Segment } from "@/lib/listening";
+// Most silence borrowed before and after each sentence, in milliseconds.
+export const LEAD_MS = 100,
+  TAIL_MS = 50;
 export function playbackRange(pieces: Segment[], index: number) {
   const { startMs, endMs } = pieces[index];
   const previous = pieces[index - 1]?.endMs ?? 0;
   const next = pieces[index + 1]?.startMs ?? Infinity;
   // Only borrow silence, never trim overlapping speech.
   return [
-    startMs - Math.min(250, Math.max(0, startMs - previous)),
-    endMs + Math.min(150, Math.max(0, next - endMs)),
+    startMs - Math.min(LEAD_MS, Math.max(0, startMs - previous)),
+    endMs + Math.min(TAIL_MS, Math.max(0, next - endMs)),
   ] as const;
 }
 export function useSegmentPlayer(id: string, pieces: Segment[], index: number) {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { wordDiff, type Op } from "@/lib/word-diff";
+import { wordDiff } from "@/lib/word-diff";
+import type { Op } from "@/lib/word-diff";
 import type { StepProps } from "./PracticeView";
 import { useRecorder } from "./useRecorder";
 import WordDiff from "./WordDiff";
@@ -18,7 +19,12 @@ export default function RepeatStep({
 }: StepProps & { busy: boolean; visible: boolean; reveal: () => void }) {
   const rec = useRecorder({ maxMs: 30000 });
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ diff: Op[]; sttText: string }>();
+  // A sentence repeated perfectly earlier comes back as passed.
+  const [result, setResult] = useState<
+    { sttText: string; saved?: boolean } | undefined
+  >(() =>
+    piece.passedText ? { sttText: piece.passedText, saved: true } : undefined,
+  );
   const mine = useRef<HTMLAudioElement>(null);
   const [playError, setPlayError] = useState("");
   const blob = rec.clip?.blob;
@@ -30,16 +36,18 @@ export default function RepeatStep({
       blob,
       blob.type.includes("mp4") ? "repeat.m4a" : "repeat.webm",
     );
-    api<{ diff: Op[]; sttText: string }>(
+    api<{ diff: Op[]; sttText: string; passed: boolean }>(
       "segments/" + piece.id + "/repeat",
       "POST",
       form,
     )
       .then((data) => {
-        setResult(data);
-        count();
+        setResult({ sttText: data.sttText });
+        count(data.passed ? { ...piece, passedText: data.sttText } : undefined);
       })
       .catch((e) => setError(e.message));
+    // The clip, not the piece object, decides when to upload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blob, piece.id, count]);
   const ops = useMemo(
     () => (result ? wordDiff(piece.text, result.sttText).ops : []),
@@ -77,7 +85,7 @@ export default function RepeatStep({
           >
             Play mine
           </button>
-        ) : (
+        ) : result ? null : (
           <button
             className="btn-primary"
             disabled={rec.pending || player.playing}
@@ -94,7 +102,8 @@ export default function RepeatStep({
       {rec.recording ? (
         <RecordingTimer />
       ) : (
-        !blob && (
+        !blob &&
+        !result && (
           <small className="pg-muted">Recording stops after 30 seconds.</small>
         )
       )}
@@ -103,6 +112,9 @@ export default function RepeatStep({
           <span aria-hidden="true">✓</span> Perfect! Every word matched.
         </div>
       )}
+      {perfect && result?.saved && (
+        <small className="pg-muted">Saved from your earlier attempt.</small>
+      )}
       {blob && <audio ref={mine} src={rec.clip?.url} />}
       {blob && !result && !error && <p role="status">Transcribing…</p>}
       {(error || rec.error || playError) && (
@@ -110,7 +122,7 @@ export default function RepeatStep({
           {error || rec.error || playError}
         </p>
       )}
-      {blob && (result || error) && (
+      {(result || (blob && error)) && (
         <div className={styles.controls}>
           <button
             className="btn-secondary"
@@ -140,25 +152,13 @@ export default function RepeatStep({
               answer={result.sttText}
               ops={ops}
               fix={fix}
-              repeat
             />
           </details>
         ) : (
-          <WordDiff
-            piece={piece}
-            answer={result.sttText}
-            ops={ops}
-            fix={fix}
-            repeat
-          />
+          <WordDiff piece={piece} answer={result.sttText} ops={ops} fix={fix} />
         ))}
       {visible ? (
-        <Transcript
-          key={piece.text}
-          piece={piece}
-          play={play}
-          disabled={locked || player.playing}
-        />
+        <Transcript key={piece.text} piece={piece} />
       ) : (
         <button className="ui-button" onClick={reveal}>
           Show transcript
@@ -169,7 +169,11 @@ export default function RepeatStep({
 }
 
 export function allWordsMatch(ops: Op[]) {
-  return ops.length > 0 && ops.every((op) => op.type === "match");
+  // Contractions count as correct.
+  return (
+    ops.length > 0 &&
+    ops.every((op) => op.type === "match" || op.type === "minor")
+  );
 }
 function RecordingTimer() {
   const [seconds, setSeconds] = useState(0);

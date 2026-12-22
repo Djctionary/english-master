@@ -22,7 +22,7 @@ it("distinguishes denied permission from a busy or missing microphone", () => {
   );
   expect(microphoneError({ name: "NotFoundError" })).toMatch(/No microphone/);
 });
-it("allows replay, explicit analysis, original phrase playback and per-sentence reveal", async () => {
+it("allows replay, explicit analysis and per-sentence reveal", async () => {
   const fetch = vi.fn(async () =>
     Response.json({
       paraphrase: "Stay here",
@@ -48,7 +48,7 @@ it("allows replay, explicit analysis, original phrase playback and per-sentence 
           currentIndex: 0,
           durationMs: 1500,
         },
-        attemptCounts: { repeat: 0, dictation: 0 },
+        attemptCounts: { repeat: 0 },
         segments: [
           { id: "a", idx: 0, words, startMs: 0, endMs: 700, text: "Wait here" },
           { id: "b", idx: 1, startMs: 800, endMs: 1500, text: "Sure!" },
@@ -64,9 +64,8 @@ it("allows replay, explicit analysis, original phrase playback and per-sentence 
   tap("Play original");
   expect(play).toHaveBeenCalledTimes(2);
   tap("Show transcript");
-  tap("here");
-  tap("Play selection");
-  expect(play).toHaveBeenLastCalledWith(300, 700);
+  await screen.findByText("Wait here");
+  expect(screen.queryByRole("button", { name: "here" })).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   tap("Analyze");
   await screen.findByText("Stay here");
@@ -75,11 +74,11 @@ it("allows replay, explicit analysis, original phrase playback and per-sentence 
   await screen.findByText("Saved to Review");
   tap("Next");
   await screen.findByText("Show transcript");
-  expect(play).toHaveBeenLastCalledWith(700, 1650);
+  expect(play).toHaveBeenLastCalledWith(700, 1550);
   expect(screen.queryByText("Sure!")).toBeNull();
   tap("Prev");
-  await screen.findByText("Wait");
-  expect(play).toHaveBeenLastCalledWith(0, 800);
+  await screen.findByText("Wait here");
+  expect(play).toHaveBeenLastCalledWith(0, 750);
 });
 
 import { wordDiff } from "@/lib/word-diff";
@@ -94,9 +93,10 @@ it("only rewards a non-empty word-for-word match", () => {
     "we're ready now",
     "we're nearly ready",
     "ready we're",
-    "we are ready",
   ])
     expect(isExactMatch("We're ready!", s)).toBe(false);
+  // A contraction and its full form count as the same words.
+  expect(isExactMatch("We're ready!", "we are ready")).toBe(true);
   expect(isExactMatch("...", "")).toBe(false);
 });
 it("pads within gaps and preserves overlaps", () => {
@@ -112,16 +112,16 @@ it("pads within gaps and preserves overlaps", () => {
     text: "a",
     id: String(idx),
   }));
-  expect(playbackRange(pieces, 0)).toEqual([0, 550]);
-  expect(playbackRange(pieces, 1)).toEqual([550, 1140]);
+  expect(playbackRange(pieces, 0)).toEqual([0, 450]);
+  expect(playbackRange(pieces, 1)).toEqual([700, 1140]);
   expect(playbackRange(pieces, 2)).toEqual([1100, 1550]);
-  expect(playbackRange(pieces, 3)).toEqual([1500, 1950]);
+  expect(playbackRange(pieces, 3)).toEqual([1500, 1850]);
 });
 
 it("keeps a session on cancel and removes it after confirmed deletion", async () => {
   const fetch = vi.fn()
     .mockResolvedValueOnce(Response.json([{ id: "clip", title: "BBC", status: "completed",
-      createdAt: "2026-12-17", segmentCount: 3 }]))
+      createdAt: "2026-12-17", segmentCount: 3, passedCount: 2 }]))
     .mockResolvedValueOnce(Response.json({ id: "clip" }));
   vi.stubGlobal("fetch", fetch);
   render(<SessionList open={vi.fn()} />);
@@ -134,4 +134,38 @@ it("keeps a session on cancel and removes it after confirmed deletion", async ()
   await screen.findByText("Your clips will appear here.");
   expect(fetch).toHaveBeenLastCalledWith("/api/listening/sessions/clip",
     expect.objectContaining({ method: "DELETE" }));
+});
+
+it("shows the pass rate and restores a passed sentence", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  render(
+    <PracticeView
+      initial={{
+        session: {
+          id: "s",
+          title: "Dialogue",
+          createdAt: "",
+          status: "active",
+          currentIndex: 0,
+          durationMs: 1500,
+        },
+        attemptCounts: { repeat: 1 },
+        segments: [
+          {
+            id: "a",
+            idx: 0,
+            startMs: 0,
+            endMs: 700,
+            text: "It's ready.",
+            passedText: "it is ready",
+          },
+          { id: "b", idx: 1, startMs: 800, endMs: 1500, text: "Go now." },
+        ],
+      }}
+      close={() => {}}
+    />,
+  );
+  await screen.findByText("Passed 1 / 2 · 50%");
+  await screen.findByText(/Perfect! Every word matched/);
+  expect(screen.getByRole("button", { name: "Next sentence" })).toBeTruthy();
 });

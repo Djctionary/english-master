@@ -22,14 +22,20 @@ export type Summary = {
   status: "active" | "completed";
   createdAt: string;
   segmentCount: number;
+  passedCount: number;
 };
-export type Session = Omit<Summary, "segmentCount"> & {
+export type Session = Omit<Summary, "segmentCount" | "passedCount"> & {
   currentIndex: number;
   durationMs: number;
 };
-export type Segment = Piece & { id: string; idx: number };
+export type Segment = Piece & {
+  id: string;
+  idx: number;
+  /** Recognized text of the latest perfect repeat, when there is one. */
+  passedText?: string;
+};
 export type Practice = {
   session: Session;
   segments: Segment[];
-  attemptCounts: { dictation: number; repeat: number };
+  attemptCounts: { repeat: number };
 };

@@ -7,13 +7,11 @@ export default function WordDiff({
   answer,
   ops,
   fix,
-  repeat = false,
 }: {
   piece: Segment;
   answer: string;
   ops: Op[];
   fix: (piece: Segment) => void;
-  repeat?: boolean;
 }) {
   const [editing, edit] = useState(false),
     [error, setError] = useState(""),
@@ -24,9 +22,7 @@ export default function WordDiff({
       <div className="diff-grid">
         {(["ref", "hyp"] as const).map((side) => (
           <div key={side}>
-            <h3>
-              {side === "ref" ? "Original" : repeat ? "You said" : "You typed"}
-            </h3>
+            <h3>{side === "ref" ? "Original" : "You said"}</h3>
             {marks.map(
               (op, i) =>
                 op[side] && (
@@ -34,17 +30,24 @@ export default function WordDiff({
                     key={i}
                     style={{
                       color:
-                        op.type === "match"
+                        op.type === "match" || op.type === "minor"
                           ? "var(--color-text)"
                           : side === "ref"
                             ? "var(--color-correction-added)"
                             : "var(--color-correction-removed)",
+                      background:
+                        op.type === "minor"
+                          ? "var(--color-warning-light)"
+                          : undefined,
+                      borderRadius: op.type === "minor" ? 4 : undefined,
                       textDecoration:
                         op.type === "match"
                           ? "none"
-                          : side === "ref"
-                            ? "underline"
-                            : "line-through",
+                          : op.type === "minor"
+                            ? "underline dotted var(--color-warning)"
+                            : side === "ref"
+                              ? "underline"
+                              : "line-through",
                     }}
                   >
                     {op[side]}{" "}
@@ -54,6 +57,12 @@ export default function WordDiff({
           </div>
         ))}
       </div>
+      {marks.some((o) => o.type === "minor") && (
+        <p className="pg-muted">
+          Highlighted in yellow: a contraction and its full form count as the
+          same words.
+        </p>
+      )}
       {editing ? (
         <form
           style={row}
@@ -88,7 +97,11 @@ export default function WordDiff({
           >
             Cancel
           </button>
-          {error && <p role="alert" className="pg-alert">{error}</p>}
+          {error && (
+            <p role="alert" className="pg-alert">
+              {error}
+            </p>
+          )}
         </form>
       ) : (
         <div>

@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7.3-alpha — Pass tracking and contractions (22/12/2026)
+
+- Removed typing practice. Listening is repeat only, and the dictation route and step are gone. Old dictation rows stay in existing databases and are unused.
+- Removed word and phrase playback from the revealed transcript. The transcript is plain text, with Analyze unchanged.
+- A sentence passes when the repeat has no missing, extra or replaced words. Perfect repeats are saved, so a reopened session shows those sentences as passed. Attempts that are not perfect are not restored.
+- The pass rate shows live in the session and in the summary. Session history shows passed over total and a percentage.
+- Contractions count as correct (it's and it is, I've and I have, don't and do not). They show in yellow as a note. Possessives such as John's are not expanded, and it has is not matched with it's.
+- Fixing a reference re-judges earlier repeats against the new text.
+- Playback borrows at most 100 ms before and 50 ms after a sentence, still only from silence between sentences.
+- Phone layout: the page nav wraps so every link is visible, and Speaking themes show in two columns.
+- Adds a passed column to repeat attempts on first use for SQLite and PostgreSQL. Older attempts count as not passed.
+
 ## v1.7.2-alpha — Session history (17/12/2026)
 
 - Delete active or completed Listening sessions after confirmation. Keep saved Review cards.

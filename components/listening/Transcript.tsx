@@ -5,22 +5,12 @@ import { api, row, stack } from "./shared";
 import SentenceBreakdown from "@/components/SentenceBreakdown";
 import styles from "./Practice.module.css";
 
-export default function Transcript({
-  piece,
-  play,
-  disabled,
-}: {
-  piece: Segment;
-  play: (from: number, to: number) => void;
-  disabled: boolean;
-}) {
-  const [range, select] = useState<[number, number]>();
+export default function Transcript({ piece }: { piece: Segment }) {
   const [analysis, setAnalysis] = useState<AnalysisResult>();
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  const words = piece.words;
-  const [start, end] = range ?? [-1, -1];
+  const speaker = piece.words?.[0]?.speaker;
   async function request(action: "analyze" | "review") {
     setPending(true);
     setError("");
@@ -45,47 +35,10 @@ export default function Transcript({
   }
   return (
     <div style={stack}>
-      {words?.length ? (
-        <>
-          <small className="pg-muted">
-            {words[0].speaker && words[0].speaker + " · "}Tap a word, then the
-            last word of a phrase.
-          </small>
-          <div className={styles.transcript}>
-            {words.map((w, i) => (
-              <span key={i}>
-                <button
-                  aria-pressed={i >= start && i <= end}
-                  onClick={() => {
-                    if (!range || start !== end) select([i, i]);
-                    else select([Math.min(i, start), Math.max(i, start)]);
-                  }}
-                >
-                  {w.text}
-                </button>{" "}
-              </span>
-            ))}
-          </div>
-          {range && (
-            <div style={row}>
-              <button
-                className="btn-secondary"
-                disabled={disabled}
-                onClick={() =>
-                  play(words[start].start * 1000, words[end].end * 1000)
-                }
-              >
-                Play selection
-              </button>
-              <button className="ui-button" onClick={() => select(undefined)}>
-                Clear
-              </button>
-            </div>
-          )}
-        </>
-      ) : (
-        <p className={styles.transcript}>{piece.text}</p>
-      )}
+      <p className={styles.transcript}>
+        {speaker && <small className="pg-muted">{speaker} · </small>}
+        {piece.text}
+      </p>
       {analysis ? (
         <div style={stack}>
           <div style={{ ...row, justifyContent: "space-between" }}>

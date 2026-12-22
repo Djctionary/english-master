@@ -216,22 +216,13 @@ async function handle(
         ? json({ id: saved.id })
         : error("Unable to save this sentence.", 409);
     }
-    if (method === "POST" && action === "dictation") {
-      const body = await req.json().catch(() => null);
-      if (typeof body?.typedText !== "string" || body.typedText.length > 4000)
-        return error("Invalid dictation.");
-      const { ops, accuracy } = wordDiff(piece.text, body.typedText);
-      const attemptId = await store.attempt(user, id, body.typedText, accuracy);
-      return found(attemptId && { attemptId, diff: ops });
-    }
     if (method === "POST" && action === "repeat") {
       const result = await speech(req, true);
       if (result instanceof Response) return result;
       const sttText = result.transcript.text;
-      const saved = await store.attempt(user, id, sttText);
-      return found(
-        saved && { sttText, diff: wordDiff(piece.text, sttText).ops },
-      );
+      const { ops, perfect } = wordDiff(piece.text, sttText);
+      const saved = await store.attempt(user, id, sttText, perfect);
+      return found(saved && { sttText, diff: ops, passed: perfect });
     }
   }
   return found(null);

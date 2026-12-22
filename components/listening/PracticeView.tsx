@@ -14,7 +14,7 @@ export type StepProps = {
   player: Player;
   fix: (piece: Segment) => void;
   next: () => void;
-  count: () => void;
+  count: (passed?: Segment) => void;
 };
 export default function PracticeView({
   initial,
@@ -37,13 +37,18 @@ export default function PracticeView({
   const piece = pieces[index],
     player = useSegmentPlayer(session.id, pieces, index);
   const navigatingDisabled = busy || (!player.ready && !player.error);
-  const count = useCallback(() => {
-    if (stage !== "summary")
-      setCounts((c) => ({ ...c, [stage]: c[stage] + 1 }));
-  }, [stage]);
-  function fix(updated: Segment) {
+  const fix = useCallback((updated: Segment) => {
     setPieces((list) => list.map((p) => (p.id === updated.id ? updated : p)));
-  }
+  }, []);
+  const count = useCallback(
+    (passed?: Segment) => {
+      setCounts((c) => ({ repeat: c.repeat + 1 }));
+      if (passed) fix(passed);
+    },
+    [fix],
+  );
+  const passedCount = pieces.filter((p) => p.passedText).length,
+    rate = pieces.length ? Math.round((passedCount / pieces.length) * 100) : 0;
   async function move(to: number | null) {
     player.stop();
     setError("");
@@ -92,7 +97,8 @@ export default function PracticeView({
         <>
           <h2>Session summary</h2>
           <p>
-            {pieces.length} sentences · {counts.repeat} repeat attempts
+            {passedCount} / {pieces.length} sentences passed · {rate}% ·{" "}
+            {counts.repeat} repeat attempts
           </p>
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
@@ -141,6 +147,9 @@ export default function PracticeView({
               </button>
             </div>
           </div>
+          <p className="pg-muted" aria-live="polite">
+            Passed {passedCount} / {pieces.length} · {rate}%
+          </p>
           <div
             className="pg-progress"
             role="progressbar"

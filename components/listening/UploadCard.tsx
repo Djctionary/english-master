@@ -39,7 +39,7 @@ export default function UploadCard({ open }: { open: (p: Practice) => void }) {
             "POST",
             form,
           );
-          open({ ...result, attemptCounts: { dictation: 0, repeat: 0 } });
+          open({ ...result, attemptCounts: { repeat: 0 } });
         } catch (e) {
           setError((e as Error).message);
         } finally {
