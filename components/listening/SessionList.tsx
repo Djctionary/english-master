@@ -5,8 +5,25 @@ import { api, card, row } from "./shared";
 export default function SessionList({ open }: { open: (p: Practice) => void }) {
   const [list, setList] = useState<Summary[]>(),
     [target, setTarget] = useState<Summary>(),
+    [resetting, setResetting] = useState<Summary>(),
     [deleting, setDeleting] = useState(false),
     [error, setError] = useState("");
+  async function reset() {
+    const target = resetting;
+    if (!target) return;
+    setResetting(undefined);
+    setError("");
+    try {
+      await api("sessions/" + target.id, "PATCH", { reset: true });
+      setList((items) =>
+        items?.map((item) =>
+          item.id === target.id ? { ...item, passedCount: 0 } : item,
+        ),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   async function remove() {
     if (!target || deleting) return;
     setDeleting(true);
@@ -48,12 +65,11 @@ export default function SessionList({ open }: { open: (p: Practice) => void }) {
             <strong>{s.title}</strong>
             <br />
             <small>
-              {new Date(s.createdAt).toLocaleDateString()} · {s.passedCount} /{" "}
-              {s.segmentCount} passed
+              {new Date(s.createdAt).toLocaleDateString()}
               {s.segmentCount > 0 &&
                 " · " +
                   Math.round((s.passedCount / s.segmentCount) * 100) +
-                  "%"}
+                  "% passed"}
             </small>{" "}
             <span className="pg-badge" data-status={s.status}>
               {s.status}
@@ -73,6 +89,16 @@ export default function SessionList({ open }: { open: (p: Practice) => void }) {
                 Resume
               </button>
             )}
+            {s.status === "active" && (
+              <button
+                className="ui-button"
+                aria-label={`Reset ${s.title}`}
+                disabled={deleting}
+                onClick={() => setResetting(s)}
+              >
+                Reset
+              </button>
+            )}
             <button
               className="ui-button"
               aria-label={`Delete ${s.title}`}
@@ -84,6 +110,14 @@ export default function SessionList({ open }: { open: (p: Practice) => void }) {
           </div>
         </div>
       ))}
+      <ConfirmDialog
+        open={!!resetting}
+        title="Reset session?"
+        message={`Start “${resetting?.title}” over from the first sentence? Your pass progress and attempts for this clip will be cleared.`}
+        confirmLabel="Reset session"
+        onCancel={() => setResetting(undefined)}
+        onConfirm={reset}
+      />
       <ConfirmDialog
         open={!!target}
         title="Delete session?"

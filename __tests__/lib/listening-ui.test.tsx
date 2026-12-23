@@ -22,21 +22,19 @@ it("distinguishes denied permission from a busy or missing microphone", () => {
   );
   expect(microphoneError({ name: "NotFoundError" })).toMatch(/No microphone/);
 });
-it("allows replay, explicit analysis and per-sentence reveal", async () => {
-  const fetch = vi.fn(async () =>
-    Response.json({
-      paraphrase: "Stay here",
-      components: [],
-      clauses: [],
-      vocabulary: [],
-      grammarNotes: [],
-    }),
+it("keeps the transcript hidden until a recording, then analyzes and moves forward only", async () => {
+  const fetch = vi.fn(async (url: string) =>
+    String(url).includes("/analyze")
+      ? Response.json({
+          paraphrase: "Stay here",
+          components: [],
+          clauses: [],
+          vocabulary: [],
+          grammarNotes: [],
+        })
+      : Response.json({}),
   );
   vi.stubGlobal("fetch", fetch);
-  const words = [
-    { text: "Wait", start: 0, end: 0.25 },
-    { text: "here", start: 0.3, end: 0.7 },
-  ];
   render(
     <PracticeView
       initial={{
@@ -48,9 +46,16 @@ it("allows replay, explicit analysis and per-sentence reveal", async () => {
           currentIndex: 0,
           durationMs: 1500,
         },
-        attemptCounts: { repeat: 0 },
+        attemptCounts: { repeat: 1 },
         segments: [
-          { id: "a", idx: 0, words, startMs: 0, endMs: 700, text: "Wait here" },
+          {
+            id: "a",
+            idx: 0,
+            startMs: 0,
+            endMs: 700,
+            text: "Wait here",
+            passedText: "wait here",
+          },
           { id: "b", idx: 1, startMs: 800, endMs: 1500, text: "Sure!" },
         ],
       }}
@@ -59,26 +64,35 @@ it("allows replay, explicit analysis and per-sentence reveal", async () => {
   );
   const tap = (name: string) =>
     fireEvent.click(screen.getByRole("button", { name }));
-  expect(screen.queryByText(/dictation/i)).toBeNull();
+  expect(screen.queryByText("Show transcript")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Prev" })).toBeNull();
   tap("Play original");
-  tap("Play original");
-  expect(play).toHaveBeenCalledTimes(2);
-  tap("Show transcript");
+  expect(play).toHaveBeenCalledTimes(1);
+  // A passed sentence has its result, so its transcript is already open.
   await screen.findByText("Wait here");
-  expect(screen.queryByRole("button", { name: "here" })).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Next sentence" }).className).toBe(
+    "btn-primary",
+  );
+  expect(screen.getByRole("button", { name: "Try again" }).className).toBe(
+    "btn-secondary",
+  );
   tap("Analyze");
   await screen.findByText("Stay here");
-  expect(fetch).toHaveBeenCalledTimes(1);
   tap("Save to Review");
   await screen.findByText("Saved to Review");
-  tap("Next");
-  await screen.findByText("Show transcript");
+  tap("Next sentence");
+  await screen.findByText("Record");
   expect(play).toHaveBeenLastCalledWith(700, 1550);
   expect(screen.queryByText("Sure!")).toBeNull();
-  tap("Prev");
-  await screen.findByText("Wait here");
-  expect(play).toHaveBeenLastCalledWith(0, 750);
+  expect(screen.queryByText("Analyze")).toBeNull();
+  // Leaving a sentence unpassed counts it as passed and saves that.
+  tap("Next");
+  await screen.findByText(/^100% passed/);
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/listening/segments/b/accept",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(screen.queryByRole("button", { name: "Prev" })).toBeNull();
 });
 
 import { wordDiff } from "@/lib/word-diff";
@@ -119,9 +133,20 @@ it("pads within gaps and preserves overlaps", () => {
 });
 
 it("keeps a session on cancel and removes it after confirmed deletion", async () => {
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json([{ id: "clip", title: "BBC", status: "completed",
-      createdAt: "2026-12-17", segmentCount: 3, passedCount: 2 }]))
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json([
+        {
+          id: "clip",
+          title: "BBC",
+          status: "completed",
+          createdAt: "2026-12-17",
+          segmentCount: 3,
+          passedCount: 2,
+        },
+      ]),
+    )
     .mockResolvedValueOnce(Response.json({ id: "clip" }));
   vi.stubGlobal("fetch", fetch);
   render(<SessionList open={vi.fn()} />);
@@ -132,12 +157,17 @@ it("keeps a session on cancel and removes it after confirmed deletion", async ()
   fireEvent.click(button);
   fireEvent.click(screen.getByText("Delete session"));
   await screen.findByText("Your clips will appear here.");
-  expect(fetch).toHaveBeenLastCalledWith("/api/listening/sessions/clip",
-    expect.objectContaining({ method: "DELETE" }));
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/listening/sessions/clip",
+    expect.objectContaining({ method: "DELETE" }),
+  );
 });
 
 it("shows the pass rate and restores a passed sentence", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({})),
+  );
   render(
     <PracticeView
       initial={{
@@ -165,7 +195,39 @@ it("shows the pass rate and restores a passed sentence", async () => {
       close={() => {}}
     />,
   );
-  await screen.findByText("Passed 1 / 2 · 50%");
+  await screen.findByText("50% passed");
   await screen.findByText(/Perfect! Every word matched/);
   expect(screen.getByRole("button", { name: "Next sentence" })).toBeTruthy();
+});
+
+it("shows a percentage and resets an active session after confirmation", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json([
+        {
+          id: "clip",
+          title: "BBC",
+          status: "active",
+          createdAt: "2026-12-17",
+          segmentCount: 4,
+          passedCount: 3,
+        },
+      ]),
+    )
+    .mockResolvedValueOnce(Response.json({ id: "clip" }));
+  vi.stubGlobal("fetch", fetch);
+  render(<SessionList open={vi.fn()} />);
+  await screen.findByText(/75% passed/);
+  expect(screen.queryByText(/3 \/ 4/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Reset BBC" }));
+  fireEvent.click(screen.getByText("Reset session"));
+  await screen.findByText(/0% passed/);
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/listening/sessions/clip",
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ reset: true }),
+    }),
+  );
 });

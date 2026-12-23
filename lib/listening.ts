@@ -33,6 +33,8 @@ export type Segment = Piece & {
   idx: number;
   /** Recognized text of the latest perfect repeat, when there is one. */
   passedText?: string;
+  /** Perfect repeat, or moved past with Next. */
+  passed?: boolean;
 };
 export type Practice = {
   session: Session;

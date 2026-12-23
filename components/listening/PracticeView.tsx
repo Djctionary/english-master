@@ -43,15 +43,27 @@ export default function PracticeView({
   const count = useCallback(
     (passed?: Segment) => {
       setCounts((c) => ({ repeat: c.repeat + 1 }));
-      if (passed) fix(passed);
+      if (passed) fix({ ...passed, passed: true });
     },
     [fix],
   );
-  const passedCount = pieces.filter((p) => p.passedText).length,
-    rate = pieces.length ? Math.round((passedCount / pieces.length) * 100) : 0;
+  const rate = pieces.length
+    ? Math.round(
+        (pieces.filter((p) => p.passed || p.passedText).length /
+          pieces.length) *
+          100,
+      )
+    : 0;
   async function move(to: number | null) {
     player.stop();
     setError("");
+    // Moving on counts as passing, and there is no way back except a reset.
+    if (to !== null && to > index && !piece.passed && !piece.passedText) {
+      fix({ ...piece, passed: true });
+      api("segments/" + piece.id + "/accept", "POST").catch(() =>
+        setError("Could not save your progress. You can keep practicing."),
+      );
+    }
     if (to === pieces.length) {
       setSeconds(Math.round((Date.now() - start) / 1000));
       setStage("summary");
@@ -97,8 +109,7 @@ export default function PracticeView({
         <>
           <h2>Session summary</h2>
           <p>
-            {passedCount} / {pieces.length} sentences passed · {rate}% ·{" "}
-            {counts.repeat} repeat attempts
+            {rate}% passed · {counts.repeat} repeat attempts
           </p>
           <p>
             Time this visit · {Math.floor(seconds / 60)}m {seconds % 60}s
@@ -133,13 +144,6 @@ export default function PracticeView({
             <div style={row}>
               <button
                 className="ui-button"
-                disabled={navigatingDisabled || !index}
-                onClick={() => move(index - 1)}
-              >
-                Prev
-              </button>
-              <button
-                className="ui-button"
                 disabled={navigatingDisabled}
                 onClick={() => move(index + 1)}
               >
@@ -148,7 +152,7 @@ export default function PracticeView({
             </div>
           </div>
           <p className="pg-muted" aria-live="polite">
-            Passed {passedCount} / {pieces.length} · {rate}%
+            {rate}% passed
           </p>
           <div
             className="pg-progress"

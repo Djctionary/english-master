@@ -28,6 +28,12 @@ export default function RepeatStep({
   const mine = useRef<HTMLAudioElement>(null);
   const [playError, setPlayError] = useState("");
   const blob = rec.clip?.blob;
+  // The transcript opens with the first recording and stays open on retries.
+  useEffect(() => {
+    if (blob) reveal();
+    // reveal is a fresh closure on every render of the parent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!blob]);
   useEffect(() => {
     if (!blob) return;
     const form = new FormData();
@@ -125,7 +131,7 @@ export default function RepeatStep({
       {(result || (blob && error)) && (
         <div className={styles.controls}>
           <button
-            className="btn-secondary"
+            className={perfect ? "btn-secondary" : "btn-primary"}
             onClick={() => {
               player.stop();
               mine.current?.pause();
@@ -138,7 +144,11 @@ export default function RepeatStep({
           >
             Try again
           </button>
-          <button className="btn-primary" disabled={busy} onClick={next}>
+          <button
+            className={perfect ? "btn-primary" : "btn-secondary"}
+            disabled={busy}
+            onClick={next}
+          >
             Next sentence
           </button>
         </div>
@@ -157,12 +167,8 @@ export default function RepeatStep({
         ) : (
           <WordDiff piece={piece} answer={result.sttText} ops={ops} fix={fix} />
         ))}
-      {visible ? (
+      {(visible || !!blob || !!result) && (
         <Transcript key={piece.text} piece={piece} />
-      ) : (
-        <button className="ui-button" onClick={reveal}>
-          Show transcript
-        </button>
       )}
     </>
   );

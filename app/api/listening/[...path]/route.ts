@@ -129,6 +129,7 @@ async function handle(
       const body = await req.json().catch(() => null);
       if (body?.status === "completed")
         return found(await store.update(user, id, null));
+      if (body?.reset === true) return found(await store.reset(user, id));
       if (!Number.isSafeInteger(body?.currentIndex) || body.currentIndex < 0)
         return error("Invalid sentence index.");
       return found(await store.update(user, id, body.currentIndex));
@@ -177,6 +178,8 @@ async function handle(
         return error("Analysis unavailable. Try again later.", 502);
       }
     }
+    if (method === "POST" && action === "accept")
+      return found(await store.accept(user, id));
     if (method === "POST" && action === "review") {
       const analysis = await store.analysis(user, piece);
       if (!analysis) return error("Analyze this sentence first.", 409);

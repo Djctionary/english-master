@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.4-alpha — Forward-only practice (23/12/2026)
+
+- Try again is the highlighted action until the sentence passes. After a perfect repeat, Next sentence is highlighted instead.
+- Removed the Show transcript button. The transcript opens with the first recording and stays open on retries, so Analyze is available right after recording.
+- Moving on with Next counts the sentence as passed. There is no Prev, and the server refuses to move back. Resetting a session from the Listening page clears its attempts and starts at the first sentence.
+- Only a percentage is shown for pass progress, in the session, the summary and the history list.
+- Adds an accepted column to listening segments on first use for SQLite and PostgreSQL.
+
 ## v1.7.3-alpha — Pass tracking and contractions (22/12/2026)
 
 - Removed typing practice. Listening is repeat only, and the dictation route and step are gone. Old dictation rows stay in existing databases and are unused.

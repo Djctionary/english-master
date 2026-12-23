@@ -10,10 +10,16 @@ import { wordDiff } from "./word-diff";
 const fields =
   'id,title,status,created_at AS "createdAt",duration_ms AS "durationMs",current_index AS "currentIndex"';
 const segmentFields =
-  'id,idx,text,start_ms AS "startMs",end_ms AS "endMs",timings';
-type StoredSegment = Segment & { timings: string | null };
-function decode({ timings, ...piece }: StoredSegment): Segment {
-  return timings ? { ...piece, words: JSON.parse(timings) } : piece;
+  'id,idx,text,start_ms AS "startMs",end_ms AS "endMs",timings,accepted';
+type StoredSegment = Segment & {
+  timings: string | null;
+  accepted: number | boolean;
+};
+function decode({ timings, accepted, ...piece }: StoredSegment): Segment {
+  const passed = !!accepted;
+  return timings
+    ? { ...piece, passed, words: JSON.parse(timings) }
+    : { ...piece, passed };
 }
 const owned =
   "SELECT id FROM listening_sessions WHERE user_id=? AND status='active'";
@@ -40,7 +46,8 @@ export class ListeningStore {
         ddl +
           `
         ALTER TABLE listening_segments ADD COLUMN IF NOT EXISTS timings TEXT,
-          ADD COLUMN IF NOT EXISTS analysis TEXT;
+          ADD COLUMN IF NOT EXISTS analysis TEXT,
+          ADD COLUMN IF NOT EXISTS accepted INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE repeat_attempts ADD COLUMN IF NOT EXISTS passed INTEGER NOT NULL DEFAULT 0;`,
       );
     } else {
@@ -55,6 +62,10 @@ export class ListeningStore {
             db.exec(
               "ALTER TABLE listening_segments ADD COLUMN " + column + " TEXT",
             );
+        if (!fields.some((f) => f.name === "accepted"))
+          db.exec(
+            "ALTER TABLE listening_segments ADD COLUMN accepted INTEGER NOT NULL DEFAULT 0",
+          );
         const attempts = db.pragma("table_info(repeat_attempts)") as {
           name: string;
         }[];
@@ -148,7 +159,7 @@ export class ListeningStore {
     return this.rows<Summary>(
       `SELECT id,title,status,created_at AS "createdAt",
  CAST((SELECT count(*) FROM listening_segments WHERE session_id=l.id) AS INTEGER) AS "segmentCount",
- CAST((SELECT count(*) FROM listening_segments s WHERE s.session_id=l.id AND EXISTS(SELECT 1 FROM repeat_attempts r WHERE r.segment_id=s.id AND r.passed=1)) AS INTEGER) AS "passedCount"
+ CAST((SELECT count(*) FROM listening_segments s WHERE s.session_id=l.id AND (s.accepted=1 OR EXISTS(SELECT 1 FROM repeat_attempts r WHERE r.segment_id=s.id AND r.passed=1))) AS INTEGER) AS "passedCount"
  FROM listening_sessions l WHERE user_id=? ORDER BY created_at DESC`,
       user,
     );
@@ -182,10 +193,11 @@ export class ListeningStore {
     );
     return {
       session,
-      segments: segments.map((s) => ({
-        ...decode(s),
-        passedText: passed.get(s.id),
-      })),
+      segments: segments.map((s) => {
+        const piece = decode(s),
+          passedText = passed.get(s.id);
+        return { ...piece, passedText, passed: piece.passed || !!passedText };
+      }),
       attemptCounts: { repeat: Number(n) },
     };
   }
@@ -197,14 +209,15 @@ export class ListeningStore {
     const guard =
       index === null
         ? ""
-        : " AND EXISTS(SELECT 1 FROM listening_segments WHERE session_id=listening_sessions.id AND idx=?)";
+        : " AND current_index<=? AND EXISTS(SELECT 1 FROM listening_segments WHERE session_id=listening_sessions.id AND idx=?)";
     return (
       await this.rows<Session>(
         `UPDATE listening_sessions SET ${set} WHERE user_id=? AND id=? AND status='active'${guard} RETURNING ${fields}`,
         index ?? new Date().toISOString(),
         user,
         id,
-        ...(index === null ? [] : [index]),
+        // Moving back is only possible by resetting the session.
+        ...(index === null ? [] : [index, index]),
       )
     )[0];
   }
@@ -252,7 +265,35 @@ export class ListeningStore {
       );
       if (passed) passedText = a.stt_text;
     }
-    return { ...piece, passedText };
+    return { ...piece, passedText, passed: piece.passed || !!passedText };
+  }
+  /** Moving past a sentence with Next counts it as passed. */
+  async accept(user: number, id: string) {
+    const [row] = await this.rows<{ id: string }>(
+      `UPDATE listening_segments SET accepted=1 WHERE id=? AND session_id IN (${owned}) RETURNING id`,
+      id,
+      user,
+    );
+    return row;
+  }
+  /** Start the session over: forget every attempt and return to the first sentence. */
+  async reset(user: number, id: string) {
+    const [session] = await this.rows<Session>(
+      `UPDATE listening_sessions SET current_index=0 WHERE user_id=? AND id=? AND status='active' RETURNING ${fields}`,
+      user,
+      id,
+    );
+    if (!session) return;
+    const inSession = "SELECT id FROM listening_segments WHERE session_id=?";
+    await this.rows(
+      `DELETE FROM repeat_attempts WHERE segment_id IN (${inSession}) RETURNING id`,
+      id,
+    );
+    await this.rows(
+      "UPDATE listening_segments SET accepted=0 WHERE session_id=? RETURNING id",
+      id,
+    );
+    return session;
   }
   async analysis(user: number, piece: Segment, result?: AnalysisResult) {
     const where = `WHERE id=? AND text=? AND session_id IN (${owned})`;

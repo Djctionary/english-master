@@ -85,9 +85,9 @@ it("isolates sessions and removes audio without losing history", async () => {
   );
   expect((await call(s, "PATCH", { currentIndex: 1 })).status).toBe(200);
   expect((await call(p, "PATCH", { text: "Here we go!" })).status).toBe(200);
-  expect((await call(p + "/dictation", "POST", { typedText: "Hi" })).status).toBe(
-    404,
-  );
+  expect(
+    (await call(p + "/dictation", "POST", { typedText: "Hi" })).status,
+  ).toBe(404);
   expect(
     (await call(p + "/repeat", "POST", upload("a.webm", MB + 1, "audio")))
       .status,
@@ -169,9 +169,13 @@ it("keeps speaker timings on resume, analyzes privately and saves only on reques
 });
 
 it("deletes only owned sessions and cascades to their practice history", async () => {
-  const created = await store.create(1, "Sample", Buffer.from("a"), "audio/mpeg", [
-    { text: "Wait", startMs: 0, endMs: 500 },
-  ]);
+  const created = await store.create(
+    1,
+    "Sample",
+    Buffer.from("a"),
+    "audio/mpeg",
+    [{ text: "Wait", startMs: 0, endMs: 500 }],
+  );
   const id = created.segments[0].id;
   const path = "sessions/" + created.session.id;
   await store.attempt(1, id, "Wait", true);
@@ -183,13 +187,19 @@ it("deletes only owned sessions and cascades to their practice history", async (
   }
   expect((await call(path, "DELETE")).status).toBe(200);
   expect((await call(path)).status).toBe(404);
-  expect(db.prepare("SELECT id FROM repeat_attempts WHERE segment_id=?").get(id)).toBeUndefined();
-  expect(db.prepare("SELECT id FROM listening_segments WHERE id=?").get(id)).toBeUndefined();
+  expect(
+    db.prepare("SELECT id FROM repeat_attempts WHERE segment_id=?").get(id),
+  ).toBeUndefined();
+  expect(
+    db.prepare("SELECT id FROM listening_segments WHERE id=?").get(id),
+  ).toBeUndefined();
   const other = await store.create(1, "Done", Buffer.from("a"), "audio/mpeg", [
     { text: "Stop", startMs: 0, endMs: 500 },
   ]);
   await store.update(1, other.session.id, null);
-  expect((await call("sessions/" + other.session.id, "DELETE")).status).toBe(200);
+  expect((await call("sessions/" + other.session.id, "DELETE")).status).toBe(
+    200,
+  );
 });
 
 it("saves perfect repeats and reports the pass rate", async () => {
@@ -231,4 +241,45 @@ it("saves perfect repeats and reports the pass rate", async () => {
     await call("segments/" + second.id, "PATCH", { text: "Here we" })
   ).json();
   expect(fixed.passedText).toBe("here we");
+});
+
+it("counts Next as a pass, only moves forward and resets on request", async () => {
+  const text = "One. Two. Three.";
+  stt.mockResolvedValueOnce({
+    text,
+    words: text.split(" ").map((text, i) => ({ text, start: i, end: i + 0.5 })),
+  });
+  const { session, segments } = await (
+    await call("sessions", "POST", upload())
+  ).json();
+  const s = "sessions/" + session.id;
+  const rate = async () =>
+    (await (await call("sessions")).json()).find(
+      (x: { id: string }) => x.id === session.id,
+    ).passedCount;
+  expect(await rate()).toBe(0);
+  expect(
+    (await call("segments/" + segments[0].id + "/accept", "POST")).status,
+  ).toBe(200);
+  expect((await call(s, "PATCH", { currentIndex: 2 })).status).toBe(200);
+  expect(await rate()).toBe(1);
+  const reopened = await (await call(s)).json();
+  expect(reopened.segments.map((x: { passed: boolean }) => x.passed)).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  // Going back is refused until the session is reset.
+  expect((await call(s, "PATCH", { currentIndex: 1 })).status).toBe(404);
+  userId = 2;
+  expect((await call(s, "PATCH", { reset: true })).status).toBe(404);
+  expect(
+    (await call("segments/" + segments[1].id + "/accept", "POST")).status,
+  ).toBe(404);
+  userId = 1;
+  const again = await call(s, "PATCH", { reset: true });
+  expect(again.status).toBe(200);
+  expect((await again.json()).currentIndex).toBe(0);
+  expect(await rate()).toBe(0);
+  expect((await call(s, "PATCH", { currentIndex: 1 })).status).toBe(200);
 });
